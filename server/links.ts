@@ -187,6 +187,25 @@ export function actingPeriods(): ActingPeriod[] {
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || (a.start ?? '').localeCompare(b.start ?? '') || (a.end ?? '9').localeCompare(b.end ?? '9'));
 }
+/**
+ * Designações vigentes numa data de referência (AAAA-MM-DD): para cada pessoa, a unidade em que atuava (ou atuará) naquele dia.
+ * Alteração com vigência até a data já traz a unidade nova; vinculação que ainda não começou ou que já terminou não entra.
+ */
+export function panelRowsAsOf(date: string): PanelRow[] {
+  const current = new Map(panelRows().map((r) => [r.id, r]));
+  const out: PanelRow[] = [];
+  for (const p of actingPeriods()) {
+    if (p.start && p.start > date) continue;
+    if (p.end ? p.end < date : p.endReason !== '') continue; // terminou antes da data (ou fim ainda não informado)
+    const cur = current.get(p.id);
+    if (cur) { out.push({ ...cur, previous: undefined, readOnly: undefined, changeTo: undefined, leavingUntil: cur.leavingUntil && cur.leavingUntil >= date ? cur.leavingUntil : undefined }); continue; }
+    const tr = p.id.endsWith(':de') ? S.transfers.find((t) => `${t.id}:de` === p.id) : undefined;
+    const mag = (tr ? S.magistrates.find((m) => m.id === tr.magistrateId) : undefined) ?? S.magistrates.find((m) => personKey(m.name) === personKey(p.name));
+    out.push({ id: p.id, editionId: p.editionId, editionTitle: p.editionTitle, magistrateId: tr?.magistrateId ?? mag?.id ?? '', unitId: '', name: p.name, area: p.area, unit: p.unit, comarca: p.comarca,
+      workType: p.workType, since: p.start, firstPreference: mag?.firstPreference, secondPreference: mag?.secondPreference, ...(mag ? { preference: preferenceMet(mag, p.area) } : {}) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.unit.localeCompare(b.unit, 'pt-BR'));
+}
 /** Dias de atuação no período (inclusive o primeiro e o último; períodos em curso contam até hoje) */
 export const periodDays = (p: { start?: string; end?: string }) => {
   if (!p.start) return null;

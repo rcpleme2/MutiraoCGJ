@@ -1,4 +1,5 @@
 // Área administrativa: login, cabeçalho com filtro de janela, abas e as listas de magistrados e unidades. As telas de cada assunto ficam em src/admin/.
+import { useRefDate } from './admin/refdate';
 import { Badge, Field, Modal, Notice, formatDate, formatDateTime, magistrateStatusLabel, magistrateTone, useFeedback } from './ui';
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, download, getToken, setToken } from './api';
@@ -41,6 +42,7 @@ type LinkView = 'panel' | 'link' | 'waiting';
 
 export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => void }) {
   const { toast, confirm } = useFeedback();
+  const refDate = useRefDate();
   const [authed, setAuthed] = useState(!!getToken());
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -586,7 +588,7 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
               <p className="text-sm text-muted">Dados {allScope ? 'de todo o mutirão' : 'desta janela de inscrição'}, incluindo o registro de atividades.</p>
               <div className="flex gap-2 flex-wrap">
                 <button className="btn-secondary btn-sm" onClick={() => exportFile(`/export/csv?type=all&${q}`, 'mutirao.csv')}><Download className="w-4 h-4" /> CSV</button>
-                <button className="btn-secondary btn-sm" onClick={() => exportFile(`/export/xlsx/matches?${q}`, 'vinculacoes.xlsx')}><Download className="w-4 h-4" /> XLSX</button>
+                <button className="btn-secondary btn-sm" onClick={() => refDate.ask(d => exportFile(`/export/xlsx/matches?${q}&data=${d}`, 'vinculacoes.xlsx'))}><Download className="w-4 h-4" /> XLSX</button>
               </div>
             </div>
           </div>
@@ -795,9 +797,9 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
               <button className="btn-secondary btn-sm !text-danger" onClick={() => startWipe('matches')}><Trash2 className="w-4 h-4" /> Excluir tudo da janela ({matches.filter(inScope).length})</button>
             )}
               <button className="btn-secondary btn-sm" onClick={() => exportFile(`/export/xlsx/unlinked-units?${q}`, 'unidades-sem-magistrado.xlsx')}><Download className="w-4 h-4" /> Unidades sem magistrado (XLSX)</button>
-              <button className="btn-secondary btn-sm" onClick={() => exportFile(`/export/xlsx/matches?${q}`, 'vinculacoes.xlsx')}><Download className="w-4 h-4" /> Vinculações (XLSX)</button>
-              <button className="btn-secondary btn-sm" onClick={() => exportFile(`/panel/report.pdf${allScope ? '' : `?edition=${encodeURIComponent(selectedId)}`}`, 'designacoes.pdf')}><Download className="w-4 h-4" /> Relatório {allScope ? '' : 'da janela '}(PDF)</button>
-              <button className="btn-secondary btn-sm" onClick={() => exportFile(`/panel/report.pdf?por=area${allScope ? '' : `&edition=${encodeURIComponent(selectedId)}`}`, 'designacoes-por-area.pdf')}><Download className="w-4 h-4" /> PDF por área{allScope ? '' : ' da janela'}</button>
+              <button className="btn-secondary btn-sm" onClick={() => refDate.ask(d => exportFile(`/export/xlsx/matches?${q}&data=${d}`, 'vinculacoes.xlsx'))}><Download className="w-4 h-4" /> Vinculações (XLSX)</button>
+              <button className="btn-secondary btn-sm" onClick={() => refDate.ask(d => exportFile(`/panel/report.pdf?data=${d}${allScope ? '' : `&edition=${encodeURIComponent(selectedId)}`}`, 'designacoes.pdf'))}><Download className="w-4 h-4" /> Relatório {allScope ? '' : 'da janela '}(PDF)</button>
+              <button className="btn-secondary btn-sm" onClick={() => refDate.ask(d => exportFile(`/panel/report.pdf?por=area&data=${d}${allScope ? '' : `&edition=${encodeURIComponent(selectedId)}`}`, 'designacoes-por-area.pdf'))}><Download className="w-4 h-4" /> PDF por área{allScope ? '' : ' da janela'}</button>
             </Toolbar>
             <p className="text-sm text-muted mb-4">
               Unidades escolhidas para o mutirão. Defina em cada unidade <strong className="text-ink">quantos magistrados serão alocados</strong> (padrão 1),
@@ -902,6 +904,7 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
         </Modal>
       )}
       {lotacaoOpen && <LotacaoImport scopeQuery={q} run={run} confirm={confirm} onDone={refresh} onClose={() => setLotacaoOpen(false)} />}
+      {refDate.dialog}
       {sub === 'titulares' && <TitularesAdmin scopeQuery={q} />}
       {sub === 'recursal' && <RecursalAdmin view={recView} onView={setRecView} run={run} confirm={confirm} readOnly={me?.role === 'consulta'} isAdmin={me?.role === 'admin'} />}
       {sub === 'users' && me?.role === 'admin' && <UsersAdmin run={run} confirm={confirm} />}

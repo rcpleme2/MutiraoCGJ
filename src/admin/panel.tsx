@@ -8,6 +8,7 @@ import { COMARCAS, catalogById, fullUnitName, unitsOfComarca } from '../catalogo
 import { ExcludeModal } from './forms';
 import { dmy, monthEnd, type RunFn, unitOption } from './shared';
 import { SmartTable, Toolbar } from './table';
+import { useRefDate } from './refdate';
 
 export interface PanelAdminData { rows: PanelRow[]; withdrawals: Withdrawal[]; transfers: Transfer[]; orphans?: (Transfer & { canRestore: boolean })[]; periods: ActingPeriod[]; initialEdition: { id: string; title: string } }
 
@@ -163,14 +164,15 @@ export function PanelAdmin({ run, confirm, onChanged }: {
     await run(() => api(`/panel/withdrawals/${w.id}`, { method: 'DELETE' }), 'Registro de desistência desfeito.');
     await load(); onChanged();
   };
-  const exportPdf = () => run(() => download('/panel/report.pdf', 'designacoes.pdf'));
+  const refDate = useRefDate();
+  const exportPdf = () => refDate.ask(d => run(() => download(`/panel/report.pdf?data=${d}`, 'designacoes.pdf')));
   const exportXlsx = () => {
     const labels = areaFilter.map(k => areaMap.get(k)?.label).filter(Boolean) as string[];
-    return run(() => download(`/panel/export.xlsx${labels.length ? `?areas=${encodeURIComponent(labels.join('|'))}` : ''}`, 'designacoes.xlsx'));
+    refDate.ask(d => run(() => download(`/panel/export.xlsx?data=${d}${labels.length ? `&areas=${encodeURIComponent(labels.join('|'))}` : ''}`, 'designacoes.xlsx')));
   };
   const exportPdfByArea = () => {
     const labels = areaFilter.map(k => areaMap.get(k)?.label).filter(Boolean) as string[];
-    return run(() => download(`/panel/report.pdf?por=area${labels.length ? `&areas=${encodeURIComponent(labels.join('|'))}` : ''}`, 'designacoes-por-area.pdf'));
+    refDate.ask(d => run(() => download(`/panel/report.pdf?por=area&data=${d}${labels.length ? `&areas=${encodeURIComponent(labels.join('|'))}` : ''}`, 'designacoes-por-area.pdf')));
   };
 
   if (!data) return <div className="card p-8 text-sm text-muted">Carregando…</div>;
@@ -187,6 +189,7 @@ export function PanelAdmin({ run, confirm, onChanged }: {
 
   return (
     <div className="space-y-6">
+      {refDate.dialog}
       <Toolbar title="Vinculações vigentes e histórico">
         <button className="btn-secondary btn-sm" onClick={exportPdfByArea} title="Só as designações, um bloco por área (respeita o filtro de áreas escolhido)"><Download className="w-4 h-4" /> PDF por área de atuação</button>
         <button className="btn-secondary btn-sm" onClick={exportXlsx} title="Planilha das designações vigentes (respeita o filtro de áreas)"><Download className="w-4 h-4" /> Planilha (XLSX)</button>

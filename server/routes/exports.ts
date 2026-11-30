@@ -5,7 +5,8 @@ import { scopeOf } from '../editions.ts';
 import { saveState } from '../persistence.ts';
 import { log, S } from '../state.ts';
 import { hearingPeriodLabel } from '../types.ts';
-import { csvCell, magistrateStatusLabel } from '../util.ts';
+import { csvCell, magistrateStatusLabel, validYmd } from '../util.ts';
+import { panelRowsAsOf } from '../links.ts';
 
 export function register(app: express.Express) {
   // Planilha das unidades escolhidas para o mutirão que ainda não têm magistrado: Comarca, Unidade, Juiz(a) responsável.
@@ -36,7 +37,11 @@ export function register(app: express.Express) {
     const scope = scopeOf(req);
     if (!scope) return res.status(404).json({ error: 'Janela de inscrição não encontrada.' });
 
-    const data = S.matches
+    const asOf = typeof req.query.data === 'string' && req.query.data ? req.query.data : '';
+    if (asOf && !validYmd(asOf)) return res.status(400).json({ error: 'Data de referência inválida.' });
+    const data = asOf
+      ? panelRowsAsOf(asOf).filter((r) => scope.edition ? r.editionId === scope.edition.id : true).map((r) => ({ 'Nome': r.name, 'Área': r.area, 'Modalidade': r.workType ?? '', 'Comarca': r.comarca ?? '', 'Unidade': r.unit }))
+      : S.matches
       .filter(scope.has)
       .map((mt) => ({
         'Nome': S.magistrates.find((m) => m.id === mt.magistrateId)?.name || 'Magistrado Removido',
@@ -50,7 +55,7 @@ export function register(app: express.Express) {
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(data), 'Vinculacoes');
     const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
-    log(scope.edition?.id ?? null, 'Administração', 'Exportação', 'Planilha de vinculações (XLSX) exportada.');
+    log(scope.edition?.id ?? null, 'Administração', 'Exportação', `Planilha de vinculações (XLSX) exportada${asOf ? ` com data de referência ${asOf.split('-').reverse().join('/')}` : ''}.`);
     if (!(await saveState())) return res.status(503).json({ error: 'Não foi possível registrar a exportação. Tente novamente.' });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename=vinculacoes-${Date.now()}.xlsx`);

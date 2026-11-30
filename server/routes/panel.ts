@@ -7,7 +7,7 @@ import fs from 'fs';
 import PDFDocument from 'pdfkit';
 import { sameUnit, unitResolver } from '../catalog.ts';
 import { editionById, ensureInitialEdition, INITIAL_EDITION_TITLE } from '../editions.ts';
-import { actingPeriods, createInitialLink, fromUnitOf, linkedCount, refreshUnitStatus, orphanTransfers, panelRowsAll, restoreTransfer, finalizeDueWithdrawals, todayYmd, describeMatch, isHeaderRow, panelKey, panelRows, periodDays, personOf, preferenceText, samePerson, undoMatch, unitLabel } from '../links.ts';
+import { actingPeriods, createInitialLink, fromUnitOf, linkedCount, refreshUnitStatus, orphanTransfers, panelRowsAll, panelRowsAsOf, restoreTransfer, finalizeDueWithdrawals, todayYmd, describeMatch, isHeaderRow, panelKey, panelRows, periodDays, personOf, preferenceText, samePerson, undoMatch, unitLabel } from '../links.ts';
 import { saveState } from '../persistence.ts';
 import { log, newId, S } from '../state.ts';
 import { MATCH_WORK_TYPES, type Withdrawal } from '../types.ts';
@@ -273,7 +273,10 @@ export function register(app: express.Express) {
   app.get('/api/panel/export.xlsx', async (req, res) => {
     const ed = typeof req.query.edition === 'string' && req.query.edition ? editionById(req.query.edition) : undefined;
     const onlyAreas = typeof req.query.areas === 'string' && req.query.areas ? new Set(req.query.areas.split('|').map((a) => norm(a))) : null;
-    const data = panelRowsAll()
+    const asOf = typeof req.query.data === 'string' && req.query.data ? req.query.data : '';
+    if (asOf && !validYmd(asOf)) return res.status(400).json({ error: 'Data de referência inválida.' });
+    const dmyRef = asOf.split('-').reverse().join('/');
+    const data = (asOf ? panelRowsAsOf(asOf) : panelRowsAll())
       .filter((r) => (!ed || r.editionId === ed.id) && (!onlyAreas || onlyAreas.has(norm(r.area))))
       .sort((a, b) => a.area.localeCompare(b.area, 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR'))
       .map((r) => ({
@@ -285,10 +288,10 @@ export function register(app: express.Express) {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, sheet, 'Designações');
     const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
-    log(ed?.id ?? null, 'Administração', 'Exportação', `Planilha das designações vigentes (XLSX) exportada: ${data.length} linha(s).`);
+    log(ed?.id ?? null, 'Administração', 'Exportação', `Planilha das designações vigentes (XLSX) exportada${asOf ? ` com data de referência ${dmyRef}` : ''}: ${data.length} linha(s).`);
     if (!(await saveState())) return res.status(503).json({ error: 'Não foi possível registrar a exportação. Tente novamente.' });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename=designacoes-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    res.setHeader('Content-Disposition', `attachment; filename=designacoes-${asOf || new Date().toISOString().slice(0, 10)}.xlsx`);
     res.send(buffer);
   });
   // Planilha do histórico de atuação (períodos por magistrado e unidade)
@@ -315,7 +318,9 @@ export function register(app: express.Express) {
     const onlyAreas = typeof req.query.areas === 'string' && req.query.areas ? new Set(req.query.areas.split('|').map((a) => norm(a))) : null;
     const ed = typeof req.query.edition === 'string' && req.query.edition ? editionById(req.query.edition) : undefined; // relatório de uma só edição
     if (req.query.edition && !ed) return res.status(404).json({ error: 'Janela de inscrição não encontrada.' });
-    const rows = panelRowsAll().filter((r) => (!ed || r.editionId === ed.id) && (!byArea || !onlyAreas || onlyAreas.has(norm(r.area))));
+    const asOf = typeof req.query.data === 'string' && req.query.data ? req.query.data : '';
+    if (asOf && !validYmd(asOf)) return res.status(400).json({ error: 'Data de referência inválida.' });
+    const rows = (asOf ? panelRowsAsOf(asOf) : panelRowsAll()).filter((r) => (!ed || r.editionId === ed.id) && (!byArea || !onlyAreas || onlyAreas.has(norm(r.area))));
     const drops = S.withdrawals.filter((w) => !ed || w.editionId === ed.id).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     // Excluídos pela administração (de qualquer situação), com as designações que tinham na data da exclusão
     const excluded = S.magistrates.filter((m) => m.status === 'Excluído' && (!ed || m.editionId === ed.id || m.excludedFrom?.some((h) => h.editionId === ed.id)))
@@ -323,7 +328,7 @@ export function register(app: express.Express) {
     const moves = S.transfers.filter((x) => !ed || x.editionId === ed.id).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.effectiveDate.localeCompare(b.effectiveDate));
     const areas = [...new Set(rows.map((r) => r.area.trim()))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const tz = 'America/Sao_Paulo';
-    const stamp = new Date().toLocaleString('pt-BR', { timeZone: tz, dateStyle: 'long', timeStyle: 'short' });
+    const stamp = new Date().toLocaleString('pt-BR', { timeZone: tz, dateStyle: 'long', timeStyle: 'short' }) + (asOf ? `; designações vigentes em ${asOf.split('-').reverse().join('/')}` : '');
     const dmy = (ymd?: string) => (ymd ? ymd.split('-').reverse().join('/') : '—');
     const dayBefore = (ymd: string) => { const d = new Date(`${ymd}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
     const day = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: tz });
@@ -337,7 +342,7 @@ export function register(app: express.Express) {
     const doc = new PDFDocument({ size: 'A4', margins: { top: 85, bottom: 85, left: 85, right: 85 }, bufferPages: true,
       info: { Title: 'Relatório de Designações — Mutirão de Julgamento', Author: 'Tribunal de Justiça do Estado do Paraná' } });
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename=${byArea ? 'designacoes-por-area-' : 'relatorio-designacoes-'}${new Date().toISOString().slice(0, 10)}.pdf`);
+    res.setHeader('Content-Disposition', `attachment; filename=${byArea ? 'designacoes-por-area-' : 'relatorio-designacoes-'}${asOf || new Date().toISOString().slice(0, 10)}.pdf`);
     doc.pipe(res);
 
     // Cores e tamanhos dos estilos do modelo (Título 1/2/3, Parágrafo normal, Tabela, Rodapé TJPR)

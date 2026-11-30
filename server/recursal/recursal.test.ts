@@ -303,6 +303,13 @@ test('Alteração agendada: a unidade anterior continua vigente no painel, ao la
     const admin = await (await send('GET', '/panel/admin')).json();
     assert.equal(admin.rows.length, 2); assert.ok(admin.rows.some((r: any) => r.readOnly && /Vara 1/.test(r.unit)));
     assert.equal(actingPeriods().filter((p) => p.name === 'ANA LIMA').length, 2);
+    // Data de referência: antes da vigência, a unidade anterior; a partir dela, a nova
+    const { panelRowsAsOf } = await import('../links.ts');
+    const before = panelRowsAsOf(ymd(19)); assert.equal(before.length, 1); assert.match(before[0].unit, /Vara 1/);
+    const after = panelRowsAsOf(when); assert.equal(after.length, 1); assert.match(after[0].unit, /Vara 2/);
+    assert.equal(panelRowsAsOf(ymd(200)).length, 1);
+    const xl = await fetch(`${base}/panel/export.xlsx?data=${when}`); assert.equal(xl.status, 200);
+    assert.equal((await fetch(`${base}/panel/export.xlsx?data=2026-13-40`)).status, 400);
   } finally { server.close(); }
 });
 
