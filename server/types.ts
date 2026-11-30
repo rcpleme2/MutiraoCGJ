@@ -89,6 +89,8 @@ export interface Unit {
   rejectedAt?: string;
   /** Rejeitada com o pedido mantido: aguarda a criação da próxima edição para ser transportada */
   carryOver?: boolean;
+  /** pendência "sem magistrado" dispensada pela administração (ex.: atendida por alteração de magistrado com data futura) */
+  pendingDismissed?: { at: string; by?: string; reason?: string };
   /** Edição para a qual o pedido foi transportado */
   carriedToEditionId?: string;
   /** Edição de origem, quando o pedido foi transportado de uma edição anterior */

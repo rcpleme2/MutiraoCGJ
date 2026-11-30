@@ -56,7 +56,7 @@ export function register(app: express.Express) {
     const waitingLong = available.filter((m) => Date.now() - Date.parse(m.createdAt) > 15 * DAY)
       .map((m) => ({ name: m.name, days: Math.floor((Date.now() - Date.parse(m.createdAt)) / DAY), area: m.firstPreference }))
       .sort((a, b) => b.days - a.days);
-    const unitsWithout = chosen.filter((u) => linkedCount(u.id) === 0).map((u) => ({ unit: fullUnitName(u), areas: u.areas.join(', '), since: u.createdAt }));
+    const unitsWithout = chosen.filter((u) => linkedCount(u.id) === 0 && !u.pendingDismissed).map((u) => ({ unit: fullUnitName(u), areas: u.areas.join(', '), since: u.createdAt }));
     res.json({
       totals: { units: us.length, chosen: chosen.length, openSlots: slots.length, available: available.length, matches: mts.length, covered: covered.size, missing: missingTotal, spare: available.length - covered.size, pendingUnits: us.filter((u) => u.selection === 'Em análise').length },
       byArea, byComarca: [...comarcas.values()].sort((a, b) => b.pending - a.pending || a.comarca.localeCompare(b.comarca, 'pt-BR')),

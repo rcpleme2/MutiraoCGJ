@@ -258,7 +258,7 @@ export function LinkSlot({ unit, magistrates, matches, match, busy, onSave, onUn
 }
 
 /* ---------- Linha da aba Vinculações: uma unidade escolhida e suas vagas ---------- */
-export function UnitLinkRow({ unit, magistrates, matches, busy, onSave, onUnlink, onSlots, units, windowStart }: {
+export function UnitLinkRow({ unit, magistrates, matches, busy, onSave, onUnlink, onSlots, onDismiss, onRestore, units, windowStart }: {
   unit: Unit;
   magistrates: Magistrate[];
   matches: Match[];
@@ -266,6 +266,8 @@ export function UnitLinkRow({ unit, magistrates, matches, busy, onSave, onUnlink
   onSave: SaveLink;
   onUnlink: (matchId: string) => void;
   onSlots: (n: number) => void;
+  onDismiss?: () => void;
+  onRestore?: () => void;
   units: Unit[];
   windowStart?: string;
 }) {
@@ -296,6 +298,9 @@ export function UnitLinkRow({ unit, magistrates, matches, busy, onSave, onUnlink
           <Badge tone={full ? 'ok' : linked.length ? 'info' : 'warn'}>
             {linked.length === 0 ? 'Sem magistrado' : full ? `Vinculada (${linked.length} de ${unit.slots})` : `Em andamento (${linked.length} de ${unit.slots})`}
           </Badge>
+          {linked.length === 0 && (unit.pendingDismissed
+            ? <div className="text-right"><div className="text-[11px] text-bronze" title={unit.pendingDismissed.reason}>Pendência dispensada{unit.pendingDismissed.reason ? `: ${unit.pendingDismissed.reason}` : ''}</div>{onRestore && <button className="text-xs text-bronze hover:underline" onClick={onRestore}>Restaurar pendência</button>}</div>
+            : onDismiss && <button className="text-xs text-bronze hover:underline" title="Tirar dos avisos (ex.: atendida por alteração de magistrado com data futura)" onClick={onDismiss}>Dispensar pendência</button>)}
           <SlotsControl compact unit={unit} linked={linked.length} onChange={onSlots} />
         </div>
       </div>

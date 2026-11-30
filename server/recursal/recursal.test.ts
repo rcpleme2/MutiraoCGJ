@@ -429,3 +429,30 @@ test('Relator migrado com início futuro concorre ao sorteio', () => {
   assert.equal(r.pairs.filter((p) => p.volunteerId === 'm').length, 3);
   assert.equal(r.pairs.filter((p) => p.volunteerId === 'a').length, 3);
 });
+
+test('Dispensar a pendência de unidade sem magistrado: sai dos avisos e pode ser restaurada', async () => {
+  const express = (await import('express')).default;
+  const { register: regUnits } = await import('../routes/units.ts');
+  const { register: regDash } = await import('../routes/dashboard.ts');
+  const app = express(); app.use(express.json()); regUnits(app); regDash(app);
+  const server = app.listen(0); const base = `http://localhost:${(server.address() as any).port}/api`;
+  const send = (m: string, p: string, b?: object) => fetch(base + p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+  try {
+    S.editions = [{ id: 'e1', title: 'J1', openingDate: '', closingDate: '', isRegistrationOpen: true, status: 'Em andamento', createdAt: '' } as any];
+    S.activeEditionId = 'e1';
+    S.units = [
+      { id: 'u1', editionId: 'e1', unitName: 'Vara 1', judgeName: 'X', email: 'a', comarca: 'C', separator: 'de', areas: ['Cível'], supportNeeded: 'Sentença', createdAt: '', status: 'Pendente', selection: 'Escolhida', slots: 1 } as any,
+      { id: 'u2', editionId: 'e1', unitName: 'Vara 2', judgeName: 'Y', email: 'b', comarca: 'C', separator: 'de', areas: ['Cível'], supportNeeded: 'Sentença', createdAt: '', status: 'Pendente', selection: 'Em análise', slots: 1 } as any,
+    ];
+    S.matches = []; S.magistrates = [];
+    const dash = async () => (await (await send('GET', '/dashboard?edition=all')).json()).alerts?.unitsWithout?.length ?? (await (await send('GET', '/dashboard?edition=all')).json());
+    assert.equal(await dash(), 1);
+    assert.equal((await send('POST', '/units/u2/dismiss-pending', {})).status, 400); // só unidade escolhida
+    assert.equal((await send('POST', '/units/u1/dismiss-pending', { reason: 'atendida por alteração em fevereiro' })).status, 200);
+    assert.equal(S.units[0].pendingDismissed?.reason, 'atendida por alteração em fevereiro');
+    assert.equal(await dash(), 0); // sai dos avisos
+    assert.equal(S.units[0].selection, 'Escolhida'); assert.equal(S.units[0].status, 'Pendente'); // continua sem vinculação
+    assert.equal((await send('POST', '/units/u1/restore-pending')).status, 200);
+    assert.equal(S.units[0].pendingDismissed, undefined); assert.equal(await dash(), 1);
+  } finally { server.close(); }
+});

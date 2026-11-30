@@ -8,7 +8,7 @@ export type LinkViewId = 'panel' | 'link' | 'waiting';
 
 export interface NavItem { key: string; label: string; sub: Sub; link?: LinkViewId; rec?: RecView; badge?: number; tone?: 'red' | 'warn'; help: string }
 export interface NavGroup { label: string; items: NavItem[] }
-export interface NavCounts { pendingMags: number; pendingUnits: number; unitsNoMagistrate: number; waiting: number; recPending: number; recVolunteers: number }
+export interface NavCounts { pendingMags: number; pendingUnits: number; unitsNoMagistrate: number; unitsDismissed: number; waiting: number; recPending: number; recVolunteers: number }
 
 /** Menu agrupado por tarefa. `isAdmin`: Backup e Usuários só para administradores. */
 export function buildNav(c: NavCounts, isAdmin: boolean): NavGroup[] {

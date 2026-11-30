@@ -62,7 +62,7 @@ export function editionStats(e: Edition) {
     units: us.length,
     matches: ms.length,
     waiting: mags.filter((m) => m.status !== 'Atribuído' && m.status !== 'Rejeitado' && m.status !== 'Desistente' && m.status !== 'Excluído').length,
-    pendingUnits: us.filter((u) => u.selection === 'Escolhida' && u.status === 'Pendente').length,
+    pendingUnits: us.filter((u) => u.selection === 'Escolhida' && u.status === 'Pendente' && !u.pendingDismissed).length,
   };
 }
 // Guarda as designações já existentes (importadas de planilha). Nunca é a edição vigente do portal e não recebe inscrições públicas.

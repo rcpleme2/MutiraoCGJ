@@ -117,6 +117,7 @@ export interface Unit {
   rejectionReason?: string;
   rejectedAt?: string;
   carryOver?: boolean;
+  pendingDismissed?: { at: string; by?: string; reason?: string };
   carriedToEditionId?: string;
   carriedFromEditionId?: string;
   editionTitle?: string;

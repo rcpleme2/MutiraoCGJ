@@ -90,7 +90,8 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
   const [logFilter, setLogFilter] = useState('');
 
   const [modal, setModal] = useState<null | 'mag' | 'mag-edit' | 'reject' | 'wipe' | 'faq-new' | 'faq-edit' | 'unit' | 'unit-edit' | 'edition-new' | 'edition-edit'>(null);
-  const [matchFilter, setMatchFilter] = useState<'all' | 'open' | 'linked'>('all');
+  const [matchFilter, setMatchFilter] = useState<'all' | 'open' | 'linked' | 'dismissed'>('all');
+  const [dismissing, setDismissing] = useState<{ unit: Unit; reason: string } | null>(null);
   const [editingEdition, setEditingEdition] = useState<Edition | null>(null);
   const [editingMag, setEditingMag] = useState<Magistrate | null>(null);
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
@@ -269,6 +270,12 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
     await run(() => api(`/${kind}/${id}`, { method: 'DELETE' }), 'Registro excluído.');
     refresh();
   };
+  const dismissPending = async () => {
+    if (!dismissing) return;
+    const r = await run(() => api(`/units/${dismissing.unit.id}/dismiss-pending`, { method: 'POST', json: { reason: dismissing.reason } }), 'Pendência dispensada.');
+    if (r) { setDismissing(null); refresh(); }
+  };
+  const restorePending = async (u: Unit) => { await run(() => api(`/units/${u.id}/restore-pending`, { method: 'POST' }), 'Pendência restaurada.'); refresh(); };
   const approve = async (id: string) => { await run(() => api(`/magistrates/${id}/approve`, { method: 'POST' }), 'Inscrição aprovada.'); refresh(); };
   const exportFile = (path: string, name: string) => run(() => download(path, name)).then(loadScoped);
 
@@ -389,7 +396,8 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
   const counts = {
     pendingMags: magistrates.filter(m => inScope(m) && m.status === 'Aguardando Conferência').length,
     pendingUnits: units.filter(u => inScope(u) && u.selection === 'Em análise').length,
-    unitsNoMagistrate: units.filter(u => inScope(u) && u.selection === 'Escolhida' && !matches.some(m => m.unitId === u.id)).length,
+    unitsNoMagistrate: units.filter(u => inScope(u) && u.selection === 'Escolhida' && !u.pendingDismissed && !matches.some(m => m.unitId === u.id)).length,
+    unitsDismissed: units.filter(u => inScope(u) && u.selection === 'Escolhida' && !!u.pendingDismissed && !matches.some(m => m.unitId === u.id)).length,
     waiting: waiting.length,
     recPending: recOv?.counts.pending ?? 0,
     recVolunteers: recOv?.volunteers.filter(v => v.status === 'Aguardando').length ?? 0,
@@ -407,6 +415,7 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const todos: Todo[] = [
+    ...(counts.unitsDismissed ? [{ tone: 'ok' as const, title: `${counts.unitsDismissed} unidade(s) com pendência dispensada`, where: 'Vinculações › Vincular unidades › Dispensadas', key: 'link-link' }] : []),
     ...(counts.unitsNoMagistrate ? [{ tone: 'red' as const, title: `${counts.unitsNoMagistrate} unidade(s) escolhida(s) ainda sem magistrado`, where: 'Vinculações › Vincular unidades', key: 'link-link' }] : []),
     ...(counts.pendingMags ? [{ tone: 'warn' as const, title: `${counts.pendingMags} inscrição(ões) de magistrados aguardando conferência`, where: 'Magistrados', key: 'magistrates' }] : []),
     ...(counts.pendingUnits ? [{ tone: 'warn' as const, title: `${counts.pendingUnits} unidade(s) inscrita(s) em análise`, where: 'Unidades', key: 'units' }] : []),
@@ -516,7 +525,7 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             {[
               ['Magistrados', magistrates.filter(inScope).length], ['Unidades', units.filter(inScope).length], ['Vinculações', matches.filter(inScope).length],
-              ['Em espera', waiting.length], ['Unidades sem magistrado', units.filter(u => inScope(u) && u.selection === 'Escolhida' && u.status === 'Pendente').length],
+              ['Em espera', waiting.length], ['Unidades sem magistrado', units.filter(u => inScope(u) && u.selection === 'Escolhida' && u.status === 'Pendente' && !u.pendingDismissed).length],
             ].map(([l, v]) => (
               <div key={l as string} className="card p-5">
                 <div className="text-3xl font-serif font-semibold text-navy">{v}</div>
@@ -701,13 +710,16 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
                 {u.selection === 'Rejeitada' && u.carryOver && <div className="text-[11px] text-bronze mt-1">Pedido mantido: volta para análise na próxima janela</div>}
                 {u.carriedFromEditionId && u.selection !== 'Rejeitada' && <div className="text-[11px] text-bronze mt-1">Pedido mantido de janela anterior</div>}
               </> },
-              { id: 'status', label: 'Status', optional: true, filter: u => (u.selection === 'Escolhida' ? u.status : '—'), sort: u => (u.selection === 'Escolhida' ? u.status : ''), render: u => (u.selection === 'Escolhida' ? <Badge tone={u.status === 'Atendida' ? 'ok' : 'warn'}>{u.status}</Badge> : <span className="text-xs text-muted">—</span>) },
+              { id: 'status', label: 'Status', optional: true, filter: u => (u.selection === 'Escolhida' ? u.status : '—'), sort: u => (u.selection === 'Escolhida' ? u.status : ''), render: u => (u.selection === 'Escolhida' ? <><Badge tone={u.status === 'Atendida' ? 'ok' : 'warn'}>{u.status}</Badge>{u.pendingDismissed && u.status === 'Pendente' && <div className="text-[11px] text-bronze mt-1" title={u.pendingDismissed.reason}>Pendência dispensada{u.pendingDismissed.reason ? `: ${u.pendingDismissed.reason}` : ''}</div>}</> : <span className="text-xs text-muted">—</span>) },
               { id: 'actions', label: 'Ações', align: 'right', render: u => {
                 const open = openUnitId === u.id;
                 return (
                   <div className="flex flex-wrap justify-end gap-1.5">
                     {u.duplicateCount && <button className="btn-secondary btn-sm" onClick={() => mergeUnit(u)}>Fundir repetidas</button>}
                     {u.selection !== 'Escolhida' && <button className="btn-secondary btn-sm" onClick={() => chooseUnit(u.id)}><Check className="w-3.5 h-3.5" /> Escolher</button>}
+                    {u.selection === 'Escolhida' && u.status === 'Pendente' && !matches.some(m => m.unitId === u.id) && (u.pendingDismissed
+                      ? <button className="btn-secondary btn-sm" onClick={() => restorePending(u)}>Restaurar pendência</button>
+                      : <button className="btn-secondary btn-sm" title="Tirar dos avisos (ex.: atendida por alteração de magistrado com data futura)" onClick={() => setDismissing({ unit: u, reason: '' })}>Dispensar pendência</button>)}
                     {u.selection !== 'Rejeitada' && <button className="btn-secondary btn-sm !text-danger" onClick={() => { setRejecting({ kind: 'units', id: u.id, name: u.unitName, linked: u.status === 'Atendida' }); setRejectReason(''); setRejectCarry(false); setModal('reject'); }}><X className="w-3.5 h-3.5" /> Rejeitar</button>}
                     <button className="btn-ghost btn-sm" title="Justificativa e vinculação" onClick={() => setOpenUnitId(open ? '' : u.id)}>{open ? 'Fechar' : 'Detalhes'}</button>
                     <button className="btn-ghost btn-sm" title="Editar" onClick={() => { setEditingUnit(u); setModal('unit-edit'); }}><Pencil className="w-4 h-4" /></button>
@@ -723,9 +735,11 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
       {sub === 'matches' && linkView === 'link' && (() => {
         const chosenUnits = units.filter(u => inScope(u) && u.selection === 'Escolhida');
         const linkedCount = chosenUnits.filter(u => matches.some(m => m.unitId === u.id)).length;
+        const dismissedCount = chosenUnits.filter(u => !!u.pendingDismissed && !matches.some(m => m.unitId === u.id)).length;
+        const openCount = chosenUnits.length - linkedCount - dismissedCount;
         const rows = chosenUnits.filter(u => {
           const has = matches.some(m => m.unitId === u.id);
-          return matchFilter === 'all' || (matchFilter === 'linked' ? has : !has);
+          return matchFilter === 'all' || (matchFilter === 'linked' ? has : matchFilter === 'dismissed' ? !has && !!u.pendingDismissed : !has && !u.pendingDismissed);
         });
         return (
           <div>
@@ -744,7 +758,7 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
               Os magistrados da mesma área aparecem primeiro; quem está aguardando conferência ou foi rejeitado não é listado.
             </p>
             <div className="flex flex-wrap items-center gap-2 mb-4">
-              {([['all', `Todas (${chosenUnits.length})`], ['open', `Sem magistrado (${chosenUnits.length - linkedCount})`], ['linked', `Vinculadas (${linkedCount})`]] as const).map(([id, text]) => (
+              {([['all', `Todas (${chosenUnits.length})`], ['open', `Sem magistrado (${openCount})`], ['linked', `Vinculadas (${linkedCount})`], ['dismissed', `Pendência dispensada (${dismissedCount})`]] as const).map(([id, text]) => (
                 <button key={id} onClick={() => setMatchFilter(id)}
                   className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${matchFilter === id ? 'bg-navy text-white border-navy' : 'bg-surface text-muted border-line hover:text-ink'}`}>{text}</button>
               ))}
@@ -758,7 +772,7 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
                 return (
                   <UnitLinkRow key={`${u.id}-${sig}`}
                     unit={u} magistrates={magistrates} matches={matches} busy={linking}
-                    onSave={saveLink} onUnlink={unlinkFromUnit} onSlots={n => setSlots(u, n)}
+                    onSave={saveLink} onUnlink={unlinkFromUnit} onSlots={n => setSlots(u, n)} onDismiss={() => setDismissing({ unit: u, reason: '' })} onRestore={() => restorePending(u)}
                     units={units} windowStart={editions.find(e => e.id === u.editionId)?.startDate} />
                 );
               })}
@@ -825,6 +839,15 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
 
       {sub === 'standardize' && <StandardizeAdmin run={run} confirm={confirm} onChanged={refresh} />}
       {sub === 'catalog' && <CatalogAdmin run={run} confirm={confirm} readOnly={me?.role === 'consulta'} onChanged={refresh} />}
+      {dismissing && (
+        <Modal title="Dispensar pendência da unidade" onClose={() => setDismissing(null)}>
+          <form className="space-y-4" onSubmit={e => { e.preventDefault(); dismissPending(); }}>
+            <p className="text-sm text-muted"><strong className="text-ink">{unitLabel(dismissing.unit)}</strong> deixa de aparecer nos avisos de unidades sem magistrado (tela inicial, menu e painel). A unidade continua escolhida e sem vinculação, e a dispensa pode ser desfeita a qualquer momento.</p>
+            <Field label="Motivo (opcional)"><input className="input" maxLength={500} autoFocus placeholder="Ex.: será atendida por alteração de magistrado em 01/02/2027" value={dismissing.reason} onChange={e => setDismissing({ ...dismissing, reason: e.target.value })} /></Field>
+            <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setDismissing(null)}>Cancelar</button><button className="btn-primary">Dispensar pendência</button></div>
+          </form>
+        </Modal>
+      )}
       {lotacaoOpen && <LotacaoImport scopeQuery={q} run={run} confirm={confirm} onDone={refresh} onClose={() => setLotacaoOpen(false)} />}
       {sub === 'titulares' && <TitularesAdmin scopeQuery={q} />}
       {sub === 'recursal' && <RecursalAdmin view={recView} onView={setRecView} run={run} confirm={confirm} readOnly={me?.role === 'consulta'} isAdmin={me?.role === 'admin'} />}

@@ -3,7 +3,7 @@ import express from 'express';
 import { mergeCatalogDuplicates } from '../catalog.ts';
 import { carryUnitTo, editionById, nextEditionAfter, registrationMessage, registrationState, resolveEdition, scopeOf } from '../editions.ts';
 import { linkedCount, refreshUnitStatus, releaseIfUnlinked, releaseUnitMatches } from '../links.ts';
-import { log, newId, S } from '../state.ts';
+import { log, newId, reqCtx, S } from '../state.ts';
 import { type Unit } from '../types.ts';
 import { clientIp, freeText } from '../util.ts';
 import { actorOf, confirmedWipe, parseUnit } from '../validation.ts';
@@ -86,6 +86,23 @@ export function register(app: express.Express) {
     unit.carryOver = false;
     log(unit.editionId, 'Administração', 'Unidade',
       `Unidade "${unit.unitName}" ${was === 'Rejeitada' ? 'reconsiderada e escolhida' : 'escolhida'} para o mutirão.`);
+    res.json({ success: true, unit });
+  });
+  // Dispensa (ou restaura) a pendência "sem magistrado" de uma unidade escolhida: some dos avisos, mas a unidade continua sem vinculação
+  app.post('/api/units/:id/dismiss-pending', (req, res) => {
+    const unit = S.units.find((u) => u.id === req.params.id);
+    if (!unit) return res.status(404).json({ error: 'Unidade não encontrada.' });
+    if (unit.selection !== 'Escolhida') return res.status(400).json({ error: 'Só unidades escolhidas têm essa pendência.' });
+    const reason = freeText(req.body?.reason, 500);
+    unit.pendingDismissed = { at: new Date().toISOString(), ...(reqCtx.getStore()?.user ? { by: reqCtx.getStore()!.user } : {}), ...(reason ? { reason } : {}) };
+    log(unit.editionId, 'Administração', 'Unidade', `Pendência "sem magistrado" dispensada: "${unit.unitName}"${reason ? ` (${reason})` : ''}.`);
+    res.json({ success: true, unit });
+  });
+  app.post('/api/units/:id/restore-pending', (req, res) => {
+    const unit = S.units.find((u) => u.id === req.params.id);
+    if (!unit) return res.status(404).json({ error: 'Unidade não encontrada.' });
+    delete unit.pendingDismissed;
+    log(unit.editionId, 'Administração', 'Unidade', `Pendência "sem magistrado" restaurada: "${unit.unitName}".`);
     res.json({ success: true, unit });
   });
   app.post('/api/units/:id/reject', (req, res) => {

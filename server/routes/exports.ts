@@ -14,14 +14,14 @@ export function register(app: express.Express) {
     if (!scope) return res.status(404).json({ error: 'Janela de inscrição não encontrada.' });
 
     const linked = new Set(S.matches.map((m) => m.unitId));
-    const header = ['Comarca', 'Unidade', 'Juiz(a) responsável'];
+    const header = ['Comarca', 'Unidade', 'Juiz(a) responsável', 'Pendência dispensada'];
     const data = S.units
       .filter((u) => scope.has(u) && u.selection === 'Escolhida' && !linked.has(u.id))
       .sort((x, y) => x.comarca.localeCompare(y.comarca, 'pt-BR') || x.unitName.localeCompare(y.unitName, 'pt-BR'))
-      .map((u) => ({ 'Comarca': u.comarca, 'Unidade': u.unitName, 'Juiz(a) responsável': u.judgeName }));
+      .map((u) => ({ 'Comarca': u.comarca, 'Unidade': u.unitName, 'Juiz(a) responsável': u.judgeName, 'Pendência dispensada': u.pendingDismissed ? `Sim${u.pendingDismissed.reason ? ` (${u.pendingDismissed.reason})` : ''}` : 'Não' }));
 
     const sheet = XLSX.utils.json_to_sheet(data, { header });
-    sheet['!cols'] = [{ wch: 24 }, { wch: 60 }, { wch: 32 }];
+    sheet['!cols'] = [{ wch: 24 }, { wch: 60 }, { wch: 32 }, { wch: 40 }];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, sheet, 'Sem magistrado');
     const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
