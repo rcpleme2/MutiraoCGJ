@@ -333,7 +333,7 @@ export function register(app: express.Express) {
     const dayBefore = (ymd: string) => { const d = new Date(`${ymd}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
     const day = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: tz });
     const acting = (w?: string) => (w === 'Audiência' ? 'Audiências' : w === 'Sentença' ? 'Sentença' : w === 'Audiência e Sentença' ? 'Audiência e sentença' : '—');
-    const unitCell = (r: { unit: string; comarca?: string; separator?: string; startDate?: string; note?: string; leavingUntil?: string; changeTo?: { unit: string } }) => unitLabel(r) + (r.note ? `\nObs.: ${r.note}` : '') + (r.startDate ? `\na partir de ${dmy(r.startDate)}` : '') + (r.leavingUntil && r.changeTo ? `\nvigente até ${dmy(r.leavingUntil)}; alterada para ${r.changeTo.unit}` : '');
+    const unitCell = (r: { unit: string; comarca?: string; separator?: string; startDate?: string; note?: string; leavingUntil?: string; changeTo?: { unit: string } }) => unitLabel(r) + (r.startDate ? `\na partir de ${dmy(r.startDate)}` : '') + (r.leavingUntil && r.changeTo ? `\nvigente até ${dmy(r.leavingUntil)}; alterada para ${r.changeTo.unit}` : '');
     // A fonte padrão do PDF cobre o alfabeto latino; troca o que estiver fora dele para não gerar lixo.
     const t = (x: string) => x.replace(/[^\n -~ -ÿ–—‘’“”…•]/g, '?');
 
@@ -443,7 +443,7 @@ export function register(app: express.Express) {
     doc.y += 4;
     doc.fillColor(GRAY).font('Helvetica-Bold').fontSize(12).text(t(`Mutirão de Julgamento${ed ? ` — ${ed.title}` : ''}`), L, doc.y, { width: W });
     doc.y += 12;
-    paragraph(`Corregedoria-Geral da Justiça do Tribunal de Justiça do Estado do Paraná. Documento de uso restrito da administração, emitido em ${stamp} (horário de Brasília).`);
+    paragraph(`Corregedoria-Geral da Justiça do Tribunal de Justiça do Estado do Paraná. Emitido em ${stamp} (horário de Brasília).`);
 
     // Resumo em números, no padrão das tabelas do modelo
     if (!byArea) {
@@ -465,7 +465,8 @@ export function register(app: express.Express) {
     if (byArea) {
       section('Designações vigentes', 'Classificadas por área de atuação e, dentro de cada área, em ordem alfabética.');
       if (rows.length === 0) empty('Nenhuma designação vigente.');
-      areas.forEach((area) => {
+      areas.forEach((area, ai) => {
+        if (ai > 0) doc.addPage(); // cada eixo de atuação começa em página própria
         const list = rows.filter((r) => r.area.trim() === area).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.unit.localeCompare(b.unit, 'pt-BR'));
         table(desigCols, [{ sep: area, count: countOf(list) }, ...list.map((r, k): Row => [String(k + 1), r.name, unitCell(r), acting(r.workType)])]);
       });
@@ -473,14 +474,12 @@ export function register(app: express.Express) {
       section('1. Designações vigentes', 'Classificadas por área de atuação e, dentro de cada área, em ordem alfabética. Permanecem válidas até o registro da desistência.');
       if (rows.length === 0) empty('Nenhuma designação vigente.');
       else {
-        const data: Row[] = [];
         let n = 0;
-        areas.forEach((area) => {
+        areas.forEach((area, ai) => {
+          if (ai > 0) doc.addPage(); // cada eixo de atuação começa em página própria
           const list = rows.filter((r) => r.area.trim() === area).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.unit.localeCompare(b.unit, 'pt-BR'));
-          data.push({ sep: area, count: countOf(list) });
-          list.forEach((r) => data.push([String(++n), r.name, unitCell(r), acting(r.workType)]));
+          table(desigCols, [{ sep: area, count: countOf(list) }, ...list.map((r): Row => [String(++n), r.name, unitCell(r), acting(r.workType)])]);
         });
-        table(desigCols, data);
       }
       section('2. Alterações de vinculação', 'Alterações de vara, de área ou de tipo de atuação: a vinculação anterior vale até o dia anterior à data informada e a nova, a partir dela. Na sucessão, a mudança vale a partir do início da atuação da nova janela.');
       if (moves.length === 0) empty('Nenhuma alteração de vinculação registrada.');
