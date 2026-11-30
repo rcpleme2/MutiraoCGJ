@@ -454,6 +454,7 @@ export function register(app: express.Express) {
         table(desigCols, [{ sep: area, count: countOf(list) }, ...list.map((r, k): Row => [String(k + 1), r.name, unitCell(r), acting(r.workType)])]);
       });
     } else {
+      doc.addPage(); // o resumo fica sozinho na primeira página
       section('1. Designações vigentes', 'Classificadas por área de atuação e, dentro de cada área, em ordem alfabética. Permanecem válidas até o registro da desistência.');
       if (rows.length === 0) empty('Nenhuma designação vigente.');
       else {
