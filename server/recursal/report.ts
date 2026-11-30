@@ -68,7 +68,7 @@ export function reportPdf(r: DistributionReport, out: NodeJS.WritableStream) {
   h2(`Distribuídos (${r.distributed.length})`);
   table([{ t: 'Número do processo', w: 0.3 }, { t: 'Turma', w: 0.2 }, { t: 'Relator designado', w: 0.5 }], r.distributed.map((d) => [d.processo, turmaLabel(d.turma), d.relator]));
   h2('Carga por relator');
-  table([{ t: 'Relator', w: 0.36 }, { t: 'Atua em', w: 0.24 }, { t: 'Limite', w: 0.14 }, { t: 'Recebidos', w: 0.12 }, { t: 'Restam', w: 0.14 }], r.loads.map((l) => [l.name, l.turmas.map((t) => `${t}ª`).join(', '), l.limite == null ? 'Sem limite' : String(l.limite), String(l.recebidos), l.disponivel == null ? '—' : String(l.disponivel)]));
+  table([{ t: 'Relator', w: 0.32 }, { t: 'Atua em', w: 0.17 }, { t: 'Início na Turma', w: 0.17 }, { t: 'Limite', w: 0.12 }, { t: 'Recebidos', w: 0.11 }, { t: 'Restam', w: 0.11 }], r.loads.map((l) => [l.name, l.turmas.map((t) => `${t}ª`).join(', '), l.inicio ? dmy(l.inicio) : '—', l.limite == null ? 'Sem limite' : String(l.limite), String(l.recebidos), l.disponivel == null ? '—' : String(l.disponivel)]));
   const range = doc.bufferedPageRange();
   for (let i = 0; i < range.count; i++) { doc.switchToPage(range.start + i); doc.font('Helvetica').fontSize(7).fillColor(MUTED).text(`Página ${i + 1} de ${range.count}`, L, doc.page.height - 32, { width: W, align: 'right', lineBreak: false }); }
   doc.end();

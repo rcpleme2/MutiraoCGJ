@@ -1,5 +1,4 @@
 // Regra de ouro e sugestão de distribuição: o relator NUNCA pode integrar a Turma de origem do processo.
-import { todayYmd } from '../links.ts';
 import { S } from '../state.ts';
 import { type RecursalProcess, type RecursalVolunteer } from '../types.ts';
 import { turmaLabel } from './cnj.ts';
@@ -10,7 +9,6 @@ export const hasRoom = (v: RecursalVolunteer, extra = 0) => v.capacity == null |
 /** Motivo de impedimento (null = pode). Não considera capacidade. */
 export function blockReason(p: Pick<RecursalProcess, 'turma'>, v: RecursalVolunteer): string | null {
   if (v.status !== 'Aprovado') return 'Voluntário ainda não aprovado.';
-  if (v.startDate && todayYmd() < v.startDate) return `A atuação na Turma Recursal começa em ${v.startDate.split('-').reverse().join('/')}.`;
   if (v.turmas.includes(p.turma)) return `Atua na ${turmaLabel(p.turma)}, a mesma do processo: designação vedada.`;
   return null;
 }
@@ -46,8 +44,7 @@ export function explainPending(p: Pick<RecursalProcess, 'turma'>): string {
   if (vols.length === 0) return 'Não há voluntários aprovados.';
   const outside = vols.filter((v) => !v.turmas.includes(p.turma));
   if (outside.length === 0) return `Nenhum voluntário aprovado fora da ${turmaLabel(p.turma as number)}.`;
-  const started = outside.filter((v) => canAssign(p, v));
-  if (started.length === 0) return 'Os relatores aptos ainda não iniciaram a atuação na Turma Recursal.';
-  if (!started.some((v) => hasRoom(v))) return 'Todos os relatores aptos atingiram o limite de processos.';
+  const apt = outside.filter((v) => canAssign(p, v));
+  if (!apt.some((v) => hasRoom(v))) return 'Todos os relatores aptos atingiram o limite de processos.';
   return 'Aguardando distribuição.';
 }

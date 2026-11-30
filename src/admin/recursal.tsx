@@ -110,7 +110,7 @@ function Distribution({ data, act, confirm, readOnly }: { data: RecursalOverview
             {vols.map((v) => { const why = selected.length ? blocked(v) : ''; return (
               <label key={v.id} title={why} className={`flex items-center gap-3 rounded border p-2.5 text-sm ${why ? 'opacity-45 cursor-not-allowed border-line' : volId === v.id ? 'border-bronze bg-bronze-soft cursor-pointer' : 'border-line cursor-pointer hover:border-bronze'}`}>
                 <input type="radio" name="vol" checked={volId === v.id} disabled={!!why || readOnly} onChange={() => setVolId(v.id)} />
-                <span className="flex-1">{v.name}{why && <span className="block text-xs text-danger">{why}</span>}</span>
+                <span className="flex-1">{v.name}{v.startDate && v.startDate > new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) && <span className="block text-[11px] text-bronze">Início na Turma Recursal em {dmyStr(v.startDate)}</span>}{why && <span className="block text-xs text-danger">{why}</span>}</span>
                 <span className="flex gap-1">{v.turmas.map((t) => <TurmaChip key={t} turma={t} />)}</span>
                 <span className="text-xs text-muted w-14 text-right">{v.load}{v.capacity ? `/${v.capacity}` : ''}</span>
               </label>); })}
@@ -203,7 +203,7 @@ function Volunteers({ data, act, confirm, readOnly, isAdmin }: { data: RecursalO
 }
 
 /** Carga aproximada de cada relator após a distribuição sugerida: já designados + novos (barras empilhadas) */
-function LoadChart({ loads }: { loads: { volunteerId: string; name: string; turmas: number[]; current: number; add: number; total: number; capacity?: number }[] }) {
+function LoadChart({ loads }: { loads: { volunteerId: string; name: string; turmas: number[]; current: number; add: number; total: number; capacity?: number; startDate?: string }[] }) {
   const max = Math.max(1, ...loads.map((l) => l.capacity ?? 0), ...loads.map((l) => l.total));
   const sum = loads.reduce((a, l) => a + l.total, 0);
   const avg = loads.length ? sum / loads.length : 0;
@@ -222,6 +222,11 @@ function LoadChart({ loads }: { loads: { volunteerId: string; name: string; turm
           </div>
         ))}
       </div>
+      {loads.some((l) => l.add > 0 && l.startDate && l.startDate > new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })) && (
+        <div className="mt-2 rounded bg-warn-soft text-warn px-3 py-2 text-xs">
+          <strong>Início futuro na Turma Recursal:</strong> {loads.filter((l) => l.add > 0 && l.startDate && l.startDate > new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })).map((l) => `${l.name} (a partir de ${dmyStr(l.startDate!)}, ${l.add} processo(s))`).join('; ')}. A data é informativa e não impede o sorteio.
+        </div>
+      )}
       <div className="flex flex-wrap gap-4 text-[11px] text-muted mt-2"><span><span className="inline-block w-2.5 h-2.5 bg-ok mr-1 align-middle" />Já designados</span><span><span className="inline-block w-2.5 h-2.5 bg-bronze/70 mr-1 align-middle" />Novos pela sugestão</span><span><span className="inline-block w-0.5 h-3 bg-danger mr-1 align-middle" />Capacidade informada</span></div>
     </div>
   );
@@ -262,7 +267,7 @@ function MigrateModal({ act, onClose }: { act: Act; onClose: () => void }) {
   return (
     <Modal title="Migrar do mutirão normal para a Turma Recursal" wide onClose={onClose}>
       <div className="space-y-4 text-sm">
-        <p className="text-muted">O vínculo no mutirão normal é encerrado na data informada e vai para o histórico como “Migração para a Turma Recursal”. O magistrado passa a voluntário aprovado, recebendo processos a partir da data de início.</p>
+        <p className="text-muted">O vínculo no mutirão normal é encerrado na data informada e vai para o histórico como “Migração para a Turma Recursal”. O magistrado passa a voluntário aprovado e já concorre ao sorteio de processos; a data de início na Turma Recursal fica registrada como informação.</p>
         <div><label className="label">Magistrado com vínculo vigente</label>
           <input className="input mb-2" placeholder="Buscar por nome" value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="max-h-44 overflow-y-auto border border-line rounded-md divide-y divide-line">

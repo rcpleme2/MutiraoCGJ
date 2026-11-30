@@ -198,8 +198,8 @@ test('Migração para a Turma Recursal e cruzamento de titulares voluntários', 
     assert.equal(per?.end, '2026-12-31'); assert.equal(per?.endReason, 'Migração para a Turma Recursal');
     const v = S.recursalVolunteers[0];
     assert.equal(v.status, 'Aprovado'); assert.equal(v.startDate, '2027-01-15'); assert.deepEqual(v.turmas, [1]);
-    // antes do início, a regra bloqueia designação
-    assert.match(blockReason({ turma: 3 }, v)!, /começa em 15\/01\/2027/);
+    // a data de início é informativa: o relator migrado concorre ao sorteio desde já
+    assert.equal(blockReason({ turma: 3 }, v), null); // o início futuro na Turma Recursal não impede o sorteio
     assert.equal((await post('/recursal/migrate', { name: 'ANA LIMA', endDate: '2026-12-31', startDate: '2027-01-15', turmas: [1] })).status, 404); // já não tem vínculo vigente
   } finally { server.close(); }
 });
@@ -416,4 +416,16 @@ test('Limite de processos por voluntário e relatório de distribuídos e não d
     const xl = await send('GET', '/report.xlsx'); assert.equal(xl.status, 200); assert.ok((await xl.arrayBuffer()).byteLength > 1000);
     const pdf = await send('GET', '/report.pdf'); assert.equal(pdf.status, 200); assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), '%PDF');
   } finally { server.close(); }
+});
+
+test('Relator migrado com início futuro concorre ao sorteio', () => {
+  const future = new Date(Date.now() + 70 * 86400_000).toISOString().slice(0, 10);
+  S.recursalVolunteers = [
+    { id: 'a', name: 'Ana', email: 'a@x', turmas: [1], status: 'Aprovado', createdAt: '' },
+    { id: 'm', name: 'Carlos', email: 'c@x', turmas: [3], status: 'Aprovado', startDate: future, migratedFrom: { endDate: '2027-01-31', units: 'Vara X', at: '' }, createdAt: '' },
+  ];
+  S.recursalProcesses = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, cnj: mk(900 + i), turma: 4, batchId: 'b', submitterName: '', submitterEmail: '', createdAt: '', status: 'Pendente' as const }));
+  const r = suggestDistribution();
+  assert.equal(r.pairs.filter((p) => p.volunteerId === 'm').length, 3);
+  assert.equal(r.pairs.filter((p) => p.volunteerId === 'a').length, 3);
 });

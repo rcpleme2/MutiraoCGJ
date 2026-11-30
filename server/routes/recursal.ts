@@ -188,7 +188,7 @@ export function register(app: express.Express) {
     res.json([...by.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
   });
   // Migra o magistrado do mutirão normal para a Turma Recursal: encerra o vínculo normal na data informada
-  // (fica no histórico como "Migração para a Turma Recursal") e o inscreve como voluntário aprovado a partir da data de início.
+  // (fica no histórico como "Migração para a Turma Recursal") e o inscreve como voluntário aprovado (a data de início é informativa e não impede o sorteio).
   app.post('/api/recursal/migrate', (req, res) => {
     const name = typeof req.body?.name === 'string' ? req.body.name : '';
     const endDate = req.body?.endDate, startDate = req.body?.startDate;
@@ -304,7 +304,7 @@ export function register(app: express.Express) {
       // Carga aproximada por relator após a distribuição (inclui quem não recebe nada)
       loads: S.recursalVolunteers.filter((v) => v.status === 'Aprovado').map((v) => {
         const add = r.loads[v.id] ?? 0, current = loadOf(v.id), total = current + add;
-        return { volunteerId: v.id, name: v.name, turmas: v.turmas, current, add, total, ...(v.capacity ? { capacity: v.capacity } : {}) };
+        return { volunteerId: v.id, name: v.name, turmas: v.turmas, current, add, total, ...(v.startDate ? { startDate: v.startDate } : {}), ...(v.capacity ? { capacity: v.capacity } : {}) };
       }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt-BR')),
     });
   });
