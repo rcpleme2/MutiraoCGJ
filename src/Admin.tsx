@@ -457,7 +457,6 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
   };
   const innerTabs = tabsFor();
   const todos: Todo[] = [
-    ...(counts.unitsDismissed ? [{ tone: 'ok' as const, title: `${counts.unitsDismissed} unidade(s) com pendência dispensada`, where: 'Unidades › Pendências dispensadas', key: 'units:dispensadas' }] : []),
     ...(counts.unitsNoMagistrate ? [{ tone: 'red' as const, title: `${counts.unitsNoMagistrate} unidade(s) escolhida(s) ainda sem magistrado`, where: 'Unidades › Vincular unidades', key: 'units:vincular' }] : []),
     ...(counts.pendingMags ? [{ tone: 'warn' as const, title: `${counts.pendingMags} inscrição(ões) de magistrados aguardando conferência`, where: 'Magistrados', key: 'magistrates' }] : []),
     ...(counts.pendingUnits ? [{ tone: 'warn' as const, title: `${counts.pendingUnits} unidade(s) inscrita(s) em análise`, where: 'Unidades › Inscrições', key: 'units' }] : []),
@@ -555,7 +554,7 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
           <h2 className="text-xl font-serif font-semibold text-navy">Resumo</h2>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             {[
-              ['Magistrados', magistrates.filter(inScope).length], ['Unidades', units.filter(inScope).length], ['Vinculações', matches.filter(inScope).length],
+              ['Magistrados ativos (atribuídos)', magistrates.filter(m => inScope(m) && m.status === 'Atribuído').length], ['Unidades escolhidas', units.filter(u => inScope(u) && u.selection === 'Escolhida').length], ['Vinculações', matches.filter(inScope).length],
               ['Em espera', waiting.length], ['Unidades sem magistrado', units.filter(u => inScope(u) && u.selection === 'Escolhida' && u.status === 'Pendente' && !u.pendingDismissed).length],
             ].map(([l, v]) => (
               <div key={l as string} className="card p-5">
@@ -564,6 +563,23 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
               </div>
             ))}
           </div>
+          {recOv && (
+            <>
+              <h2 className="text-xl font-serif font-semibold text-navy">Turma Recursal</h2>
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                {[
+                  ['Voluntários ativos', recOv.volunteers.filter(v => v.status === 'Aprovado').length, ''],
+                  ['Processos distribuídos', recOv.counts.distributed, `de ${recOv.counts.processes} enviados`],
+                ].map(([l, v, hint]) => (
+                  <div key={l as string} className="card p-5">
+                    <div className="text-3xl font-serif font-semibold text-navy">{v}</div>
+                    <div className="text-xs text-muted mt-1">{l}</div>
+                    {hint ? <div className="text-[11px] text-muted">{hint}</div> : null}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           <div className="grid md:grid-cols-2 gap-4">
             <div className="card p-5 space-y-3">
               <h4 className="font-semibold text-navy">Exportação</h4>
