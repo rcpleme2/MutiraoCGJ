@@ -6,43 +6,43 @@ import { type Sub } from './shared';
 export type RecView = 'panel' | 'distribution' | 'processes' | 'volunteers';
 export type LinkViewId = 'panel' | 'link' | 'waiting';
 
-export interface NavItem { key: string; label: string; sub: Sub; link?: LinkViewId; rec?: RecView; badge?: number; tone?: 'red' | 'warn'; help: string }
+export interface NavItem { key: string; label: string; sub: Sub; subs: Sub[]; child?: boolean; badge?: number; tone?: 'red' | 'warn'; help: string }
 export interface NavGroup { label: string; items: NavItem[] }
 export interface NavCounts { pendingMags: number; pendingUnits: number; unitsNoMagistrate: number; unitsDismissed: number; waiting: number; recPending: number; recVolunteers: number }
 
-/** Menu agrupado por tarefa. `isAdmin`: Backup e Usuários só para administradores. */
-export function buildNav(c: NavCounts, isAdmin: boolean): NavGroup[] {
-  const groups: NavGroup[] = [
-    { label: '', items: [{ key: 'home', label: 'Início', sub: 'overview', help: 'Resumo do mutirão e lista do que está esperando por você.' }] },
-    { label: 'Mutirão normal', items: [
-      { key: 'magistrates', label: 'Magistrados', sub: 'magistrates', badge: c.pendingMags, tone: 'warn', help: 'Inscrições de magistrados voluntários. Primeiro passo: aprovar ou rejeitar as que aguardam conferência.' },
-      { key: 'units', label: 'Unidades', sub: 'units', badge: c.pendingUnits, tone: 'warn', help: 'Unidades que pediram apoio. Escolha as que farão parte do mutirão; as demais podem ser rejeitadas com motivo.' },
-      { key: 'link-panel', label: 'Vinculações vigentes', sub: 'matches', link: 'panel', help: 'Quem atua em qual unidade hoje, com histórico, alteração de vara e desistências.' },
-      { key: 'link-link', label: 'Vincular unidades', sub: 'matches', link: 'link', badge: c.unitsNoMagistrate, tone: 'red', help: 'Para cada unidade escolhida, defina quantos magistrados serão alocados e selecione quem vai atuar.' },
-      { key: 'link-waiting', label: 'Aguardando vinculação', sub: 'matches', link: 'waiting', badge: c.waiting, tone: 'warn', help: 'Magistrados aprovados que ainda não têm unidade, e todas as unidades inscritas, para escolher e vincular.' },
-      { key: 'editions', label: 'Janelas de inscrição', sub: 'editions', help: 'Períodos de inscrição do mutirão: datas de abertura e encerramento e a janela vigente no portal.' },
-      { key: 'titulares', label: 'Magistrados - situação peculiar', sub: 'titulares', help: 'Magistrados voluntários que também representam uma unidade escolhida e vinculada. Há relatório em PDF e XLSX.' },
+/** Menu enxuto: itens principais e um subitem; o restante virou aba interna de cada tela. */
+export function buildNav(c: NavCounts): NavGroup[] {
+  return [
+    { label: '', items: [
+      { key: 'home', label: 'Início', sub: 'overview', subs: ['overview'], help: 'Resumo do mutirão e lista do que está esperando por você.' },
+      { key: 'editions', label: 'Janelas de inscrição', sub: 'editions', subs: ['editions'], help: 'Períodos de inscrição do mutirão: datas de abertura e encerramento e a janela vigente no portal.' },
+      { key: 'magistrates', label: 'Magistrados', sub: 'magistrates', subs: ['magistrates'], badge: c.pendingMags, tone: 'warn', help: 'Inscrições de magistrados voluntários. Primeiro passo: aprovar ou rejeitar as que aguardam conferência. Há importação de lotações por planilha.' },
+      { key: 'mag-waiting', label: 'Aguardando vinculação', sub: 'matches', subs: ['magistrates'], child: true, badge: c.waiting, tone: 'warn', help: 'Magistrados aprovados que ainda não têm unidade e, na outra aba, todas as unidades inscritas para escolher e vincular.' },
+      { key: 'units', label: 'Unidades', sub: 'units', subs: ['units', 'matches'], badge: c.unitsNoMagistrate + c.pendingUnits, tone: c.unitsNoMagistrate ? 'red' : 'warn', help: 'Unidades que pediram apoio: triagem, vinculação de magistrados e pendências dispensadas, cada uma em sua aba.' },
+      { key: 'matches', label: 'Vinculações vigentes', sub: 'matches', subs: ['matches'], help: 'Quem atua em qual unidade hoje, com alterações, desistentes, histórico de atuação e importação de planilha.' },
+      { key: 'titulares', label: 'Magistrados - situação peculiar', sub: 'titulares', subs: ['titulares'], help: 'Magistrados voluntários que também representam uma unidade escolhida e vinculada, separados em ativos e inativos. Há relatório em PDF e XLSX.' },
     ] },
-    { label: 'Turma Recursal', items: [
-      { key: 'rec-panel', label: 'Prazo e painel', sub: 'recursal', rec: 'panel', help: 'Defina o prazo de inscrição e acompanhe os totais e a situação de cada Turma.' },
-      { key: 'rec-processes', label: 'Processos', sub: 'recursal', rec: 'processes', badge: c.recPending, tone: 'warn', help: 'Processos enviados pelos magistrados, com a Turma de origem e o relator designado. Exporta em tabela.' },
-      { key: 'rec-volunteers', label: 'Voluntários', sub: 'recursal', rec: 'volunteers', badge: c.recVolunteers, tone: 'warn', help: 'Magistrados que receberão processos. Aprove, ajuste as Turmas em que atuam ou migre alguém do mutirão normal.' },
-      { key: 'rec-distribution', label: 'Distribuição', sub: 'recursal', rec: 'distribution', help: 'Atribua processos aos relatores. O relator nunca pode atuar na Turma do processo.' },
-    ] },
-    { label: 'Cadastros e qualidade', items: [
-      { key: 'catalog', label: 'Comarcas e unidades', sub: 'catalog', help: 'Lista oficial de comarcas e unidades usada nos formulários e no batimento de dados.' },
-      { key: 'standardize', label: 'Padronizar nomes', sub: 'standardize', help: 'Corrige grafias de nomes e unidades para evitar duplicidades.' },
-    ] },
-    { label: 'Conteúdo', items: [{ key: 'faq', label: 'Perguntas frequentes', sub: 'faq', help: 'Perguntas e respostas publicadas no portal.' }] },
-    { label: 'Sistema', items: [
-      { key: 'log', label: 'Registro de atividades', sub: 'log', help: 'Histórico de tudo que foi feito no sistema, com data, autor e origem.' },
-      ...(isAdmin ? [
-        { key: 'backup', label: 'Backup', sub: 'backup' as Sub, help: 'Cópia de segurança dos dados e restauração.' },
-        { key: 'users', label: 'Usuários', sub: 'users' as Sub, help: 'Quem acessa a administração e com qual perfil.' },
-      ] : []),
+    { label: '', items: [
+      { key: 'recursal', label: 'Turma Recursal', sub: 'recursal', subs: ['recursal'], badge: c.recPending + c.recVolunteers, tone: 'warn', help: 'Mutirão da Turma Recursal: prazo, processos enviados, voluntários e distribuição aos relatores. O relator nunca atua na Turma do processo.' },
+      { key: 'cadastros', label: 'Cadastros e qualidade', sub: 'catalog', subs: ['catalog', 'standardize'], help: 'Lista oficial de comarcas e unidades e correção de grafias de nomes para evitar duplicidades.' },
+      { key: 'faq', label: 'Perguntas frequentes', sub: 'faq', subs: ['faq'], help: 'Perguntas e respostas publicadas no portal.' },
+      { key: 'sistema', label: 'Sistema', sub: 'log', subs: ['log', 'backup', 'users'], help: 'Registro de atividades, backup e usuários da administração (backup e usuários, só para administradores).' },
     ] },
   ];
-  return groups;
+}
+
+/** Abas internas de uma tela */
+export function InnerTabs({ tabs, active, onChange, label }: { tabs: { id: string; label: string; badge?: number }[]; active: string; onChange: (id: string) => void; label: string }) {
+  return (
+    <div className="flex flex-wrap gap-1 border-b border-line" role="tablist" aria-label={label}>
+      {tabs.map(t => (
+        <button key={t.id} type="button" role="tab" aria-selected={active === t.id} onClick={() => onChange(t.id)}
+          className={`px-4 py-2.5 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${active === t.id ? 'border-bronze text-ink font-medium' : 'border-transparent text-muted hover:text-ink'}`}>
+          {t.label}{!!t.badge && <span className="ml-1.5 text-[11px] tabular-nums rounded-full px-1.5 py-0.5 bg-warn-soft text-warn">{t.badge}</span>}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export interface SearchHit { label: string; detail: string; item: string; unitId?: string }
@@ -74,15 +74,14 @@ export function AdminSidebar({ groups, activeKey, hidden, onGo, onCustomize, sea
           )}
           {q.trim().length >= 2 && hits.length === 0 && <div className="absolute z-20 left-1.5 right-1.5 top-full mt-1 bg-surface border border-line rounded-md p-3 text-xs text-muted">Nada encontrado.</div>}
         </div>
-        {groups.map(g => {
-          const items = g.items.filter(i => !hidden.includes(i.sub));
+        {groups.map((g, gi) => {
+          const items = g.items.filter(i => !i.subs.every(sb => hidden.includes(sb)));
           if (items.length === 0) return null;
           return (
-            <div key={g.label || 'top'}>
-              {g.label && <div className="px-3 pt-3 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">{g.label}</div>}
+            <div key={gi} className={gi > 0 ? 'mt-2 pt-2 border-t border-line' : ''}>
               {items.map(i => (
                 <button key={i.key} type="button" onClick={() => go(i.key)} aria-current={activeKey === i.key ? 'page' : undefined}
-                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-left transition-colors ${activeKey === i.key ? 'bg-bronze-soft text-navy font-semibold' : 'text-ink hover:bg-paper'}`}>
+                  className={`w-full flex items-center gap-2 py-2 rounded-md text-sm text-left transition-colors ${i.child ? 'pl-7 pr-3 text-[13px]' : 'px-3'} ${activeKey === i.key ? 'bg-bronze-soft text-navy font-semibold' : i.child ? 'text-muted hover:bg-paper' : 'text-ink hover:bg-paper'}`}>
                   <span className="flex-1 min-w-0 truncate">{i.label}</span>
                   {!!i.badge && <span className={`text-[11px] tabular-nums rounded-full px-2 py-0.5 ${i.tone === 'red' ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn'}`} aria-label={`${i.badge} pendente(s)`}>{i.badge}</span>}
                 </button>

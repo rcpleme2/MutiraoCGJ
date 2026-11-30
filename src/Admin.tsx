@@ -14,7 +14,7 @@ import { PanelAdmin } from './admin/panel';
 import { RecursalAdmin } from './admin/recursal';
 import { TitularesAdmin } from './admin/titulares';
 import { LotacaoImport } from './admin/lotacao';
-import { AdminSidebar, ScreenHeader, TodoList, buildNav, type RecView, type SearchHit, type Todo } from './admin/nav';
+import { AdminSidebar, InnerTabs, ScreenHeader, TodoList, buildNav, type RecView, type SearchHit, type Todo } from './admin/nav';
 import { dmy, readPref, SELECTION_ORDER, type Sub, unitLabel, writePref } from './admin/shared';
 import { StandardizeAdmin } from './admin/standardize';
 import { DateCell, SmartTable, Toolbar } from './admin/table';
@@ -73,6 +73,7 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
   const [linkView, setLinkView] = useState<LinkView>('panel');
   const [lotacaoOpen, setLotacaoOpen] = useState(false);
   const [recView, setRecView] = useState<RecView>('panel');
+  const [waitTab, setWaitTab] = useState<'mags' | 'units'>('mags');
   const [recOv, setRecOv] = useState<RecursalOverview | null>(null);
   const HELP_KEY = 'mutirao-admin-help-hidden';
   const [helpHidden, setHelpHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(HELP_KEY) || '[]'); } catch { return []; } });
@@ -190,8 +191,8 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
     const hits: SearchHit[] = [];
     magistrates.filter(m => m.name.toLowerCase().includes(t) || m.email.toLowerCase().includes(t)).slice(0, 4).forEach(m => hits.push({ label: m.name, detail: `Magistrado · ${m.currentLocation || m.email}`, item: 'magistrates' }));
     units.filter(u => u.unitName.toLowerCase().includes(t) || (u.judgeName ?? '').toLowerCase().includes(t) || (u.comarca ?? '').toLowerCase().includes(t)).slice(0, 4).forEach(u => hits.push({ label: unitLabel(u), detail: `Unidade · ${u.selection}${u.judgeName ? ` · ${u.judgeName}` : ''}`, item: 'units', unitId: u.id }));
-    recOv?.volunteers.filter(v => v.name.toLowerCase().includes(t)).slice(0, 3).forEach(v => hits.push({ label: v.name, detail: 'Voluntário da Turma Recursal', item: 'rec-volunteers' }));
-    if (digits.length >= 4) recOv?.processes.filter(p => p.cnj.includes(digits)).slice(0, 3).forEach(p => hits.push({ label: p.formatted, detail: `Processo · ${p.turma}ª Turma${p.volunteerName ? ` · relator ${p.volunteerName}` : ''}`, item: 'rec-processes' }));
+    recOv?.volunteers.filter(v => v.name.toLowerCase().includes(t)).slice(0, 3).forEach(v => hits.push({ label: v.name, detail: 'Voluntário da Turma Recursal', item: 'recursal:volunteers' }));
+    if (digits.length >= 4) recOv?.processes.filter(p => p.cnj.includes(digits)).slice(0, 3).forEach(p => hits.push({ label: p.formatted, detail: `Processo · ${p.turma}ª Turma${p.volunteerName ? ` · relator ${p.volunteerName}` : ''}`, item: 'recursal:processes' }));
     return hits;
   }, [magistrates, units, recOv]);
   // Abas que o perfil pode ver e, delas, as que o usuário escolheu esconder na própria tela
@@ -402,27 +403,68 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
     recPending: recOv?.counts.pending ?? 0,
     recVolunteers: recOv?.volunteers.filter(v => v.status === 'Aguardando').length ?? 0,
   };
-  const navGroups = buildNav(counts, me?.role === 'admin');
-  const activeKey = sub === 'matches' ? `link-${linkView}` : sub === 'recursal' ? `rec-${recView}` : (navGroups.flatMap(g => g.items).find(i => i.sub === sub)?.key ?? 'home');
-  const activeGroup = navGroups.find(g => g.items.some(i => i.key === activeKey));
-  const activeItem = activeGroup?.items.find(i => i.key === activeKey);
+  const navGroups = buildNav(counts);
+  const activeKey = sub === 'overview' ? 'home' : sub === 'editions' ? 'editions' : sub === 'magistrates' ? 'magistrates' : sub === 'units' ? 'units'
+    : sub === 'matches' ? (linkView === 'panel' ? 'matches' : linkView === 'waiting' ? 'mag-waiting' : 'units')
+    : sub === 'titulares' ? 'titulares' : sub === 'recursal' ? 'recursal' : sub === 'catalog' || sub === 'standardize' ? 'cadastros' : sub === 'faq' ? 'faq' : 'sistema';
+  const allItems = navGroups.flatMap(g => g.items);
+  const activeItem = allItems.find(i => i.key === activeKey);
+  // Navega para um item do menu, opcionalmente já numa aba interna ("chave:aba"); "|id" abre a unidade expandida
   const goKey = (raw: string) => {
-    const [key, unitId] = raw.split('|');
-    const item = navGroups.flatMap(g => g.items).find(i => i.key === key);
-    if (!item) return;
-    setSub(item.sub); if (item.link) setLinkView(item.link); if (item.rec) setRecView(item.rec);
+    const [head, unitId] = raw.split('|');
+    const [key, tab] = head.split(':');
+    switch (key) {
+      case 'home': setSub('overview'); break;
+      case 'editions': setSub('editions'); break;
+      case 'magistrates': setSub('magistrates'); break;
+      case 'mag-waiting': setSub('matches'); setLinkView('waiting'); setWaitTab(tab === 'units' ? 'units' : 'mags'); break;
+      case 'units':
+        if (tab === 'vincular' || tab === 'dispensadas') { setSub('matches'); setLinkView('link'); setMatchFilter(tab === 'dispensadas' ? 'dismissed' : matchFilter === 'dismissed' ? 'all' : matchFilter); }
+        else setSub('units');
+        break;
+      case 'matches': setSub('matches'); setLinkView('panel'); break;
+      case 'titulares': setSub('titulares'); break;
+      case 'recursal': setSub('recursal'); if (tab) setRecView(tab as RecView); break;
+      case 'cadastros': setSub(tab === 'standardize' ? 'standardize' : 'catalog'); break;
+      case 'faq': setSub('faq'); break;
+      case 'sistema': setSub(tab === 'backup' || tab === 'users' ? tab : 'log'); break;
+      default: return;
+    }
     if (unitId) setOpenUnitId(unitId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  // Abas internas da tela ativa (o que antes eram itens de menu)
+  const isAdminRole = me?.role === 'admin';
+  const tabsFor = (): { label: string; tabs: { id: string; label: string; badge?: number }[]; active: string; onChange: (id: string) => void } | null => {
+    if (activeKey === 'units') return {
+      label: 'Seções de unidades', active: sub === 'units' ? 'inscricoes' : matchFilter === 'dismissed' ? 'dispensadas' : 'vincular',
+      tabs: [{ id: 'inscricoes', label: 'Inscrições', badge: counts.pendingUnits }, { id: 'vincular', label: 'Vincular unidades', badge: counts.unitsNoMagistrate }, { id: 'dispensadas', label: `Pendências dispensadas (${counts.unitsDismissed})` }],
+      onChange: id => goKey(`units:${id}`),
+    };
+    if (activeKey === 'mag-waiting') return {
+      label: 'Aguardando vinculação', active: waitTab,
+      tabs: [{ id: 'mags', label: `Magistrados aguardando (${waiting.length})` }, { id: 'units', label: `Unidades inscritas (${units.filter(inScope).length})` }],
+      onChange: id => setWaitTab(id as 'mags' | 'units'),
+    };
+    if (activeKey === 'recursal') return {
+      label: 'Turma Recursal', active: recView,
+      tabs: [{ id: 'panel', label: 'Prazo e painel' }, { id: 'processes', label: 'Processos', badge: counts.recPending }, { id: 'volunteers', label: 'Voluntários', badge: counts.recVolunteers }, { id: 'distribution', label: 'Distribuição' }],
+      onChange: id => setRecView(id as RecView),
+    };
+    if (activeKey === 'cadastros') return { label: 'Cadastros e qualidade', active: sub, tabs: [{ id: 'catalog', label: 'Comarcas e unidades' }, { id: 'standardize', label: 'Padronizar nomes' }], onChange: id => setSub(id as Sub) };
+    if (activeKey === 'sistema') return { label: 'Sistema', active: sub, tabs: [{ id: 'log', label: 'Registro de atividades' }, ...(isAdminRole ? [{ id: 'backup', label: 'Backup' }, { id: 'users', label: 'Usuários' }] : [])], onChange: id => setSub(id as Sub) };
+    return null;
+  };
+  const innerTabs = tabsFor();
   const todos: Todo[] = [
-    ...(counts.unitsDismissed ? [{ tone: 'ok' as const, title: `${counts.unitsDismissed} unidade(s) com pendência dispensada`, where: 'Vinculações › Vincular unidades › Dispensadas', key: 'link-link' }] : []),
-    ...(counts.unitsNoMagistrate ? [{ tone: 'red' as const, title: `${counts.unitsNoMagistrate} unidade(s) escolhida(s) ainda sem magistrado`, where: 'Vinculações › Vincular unidades', key: 'link-link' }] : []),
+    ...(counts.unitsDismissed ? [{ tone: 'ok' as const, title: `${counts.unitsDismissed} unidade(s) com pendência dispensada`, where: 'Unidades › Pendências dispensadas', key: 'units:dispensadas' }] : []),
+    ...(counts.unitsNoMagistrate ? [{ tone: 'red' as const, title: `${counts.unitsNoMagistrate} unidade(s) escolhida(s) ainda sem magistrado`, where: 'Unidades › Vincular unidades', key: 'units:vincular' }] : []),
     ...(counts.pendingMags ? [{ tone: 'warn' as const, title: `${counts.pendingMags} inscrição(ões) de magistrados aguardando conferência`, where: 'Magistrados', key: 'magistrates' }] : []),
-    ...(counts.pendingUnits ? [{ tone: 'warn' as const, title: `${counts.pendingUnits} unidade(s) inscrita(s) em análise`, where: 'Unidades', key: 'units' }] : []),
-    ...(counts.waiting ? [{ tone: 'warn' as const, title: `${counts.waiting} magistrado(s) aprovado(s) aguardando vinculação`, where: 'Vinculações › Aguardando vinculação', key: 'link-waiting' }] : []),
-    ...(counts.recVolunteers ? [{ tone: 'warn' as const, title: `${counts.recVolunteers} voluntário(s) da Turma Recursal aguardando aprovação`, where: 'Turma Recursal › Voluntários', key: 'rec-volunteers' }] : []),
-    ...(counts.recPending ? [{ tone: 'warn' as const, title: `${counts.recPending} processo(s) da Turma Recursal pendente(s) de distribuição`, where: 'Turma Recursal › Distribuição', key: 'rec-distribution' }] : []),
-    ...(recOv ? [{ tone: (recOv.window.state === 'open' ? 'ok' : 'red') as 'ok' | 'red', title: `Turma Recursal: ${recOv.window.message}`, where: 'Turma Recursal › Prazo e painel', key: 'rec-panel' }] : []),
+    ...(counts.pendingUnits ? [{ tone: 'warn' as const, title: `${counts.pendingUnits} unidade(s) inscrita(s) em análise`, where: 'Unidades › Inscrições', key: 'units' }] : []),
+    ...(counts.waiting ? [{ tone: 'warn' as const, title: `${counts.waiting} magistrado(s) aprovado(s) aguardando vinculação`, where: 'Magistrados › Aguardando vinculação', key: 'mag-waiting' }] : []),
+    ...(counts.recVolunteers ? [{ tone: 'warn' as const, title: `${counts.recVolunteers} voluntário(s) da Turma Recursal aguardando aprovação`, where: 'Turma Recursal › Voluntários', key: 'recursal:volunteers' }] : []),
+    ...(counts.recPending ? [{ tone: 'warn' as const, title: `${counts.recPending} processo(s) da Turma Recursal pendente(s) de distribuição`, where: 'Turma Recursal › Distribuição', key: 'recursal:distribution' }] : []),
+    ...(recOv ? [{ tone: (recOv.window.state === 'open' ? 'ok' : 'red') as 'ok' | 'red', title: `Turma Recursal: ${recOv.window.message}`, where: 'Turma Recursal › Prazo e painel', key: 'recursal:panel' }] : []),
   ];
   const logRows = log.filter(l => !logFilter || l.category === logFilter);
 
@@ -473,10 +515,11 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
       {readOnlyEdition && <Notice tone="danger">Esta janela de inscrição está encerrada. Os dados continuam editáveis aqui, mas o portal público não aceita inscrições nela.</Notice>}
 
       <div className="lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:gap-6">
-      <AdminSidebar groups={navGroups.map(g => ({ ...g, items: g.items.filter(i => allowedSubs.some(a => a.id === i.sub)) }))} activeKey={activeKey} hidden={hiddenTabs} onGo={goKey}
+      <AdminSidebar groups={navGroups.map(g => ({ ...g, items: g.items.filter(i => i.subs.some(sb => allowedSubs.some(a => a.id === sb))) }))} activeKey={activeKey} hidden={hiddenTabs} onGo={goKey}
         onCustomize={() => { setTabsDraft(hiddenTabs); setTabsOpen(true); }} search={searchAll} />
       <div className="min-w-0 space-y-6">
-      {activeItem && <ScreenHeader group={activeGroup?.label ?? ''} item={activeItem} hiddenHelp={helpHidden.includes(activeItem.key)} onToggleHelp={() => toggleHelp(activeItem.key)} />}
+      {activeItem && <ScreenHeader group={activeItem.child ? 'Magistrados' : ''} item={activeItem} hiddenHelp={helpHidden.includes(activeItem.key)} onToggleHelp={() => toggleHelp(activeItem.key)} />}
+      {innerTabs && <InnerTabs label={innerTabs.label} tabs={innerTabs.tabs} active={innerTabs.active} onChange={innerTabs.onChange} />}
 
       {tabsOpen && (
         <Modal title="Menu da sua tela" onClose={() => setTabsOpen(false)}>
@@ -486,24 +529,12 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
             if (r && me) { setMe({ ...me, hiddenTabs: r.hiddenTabs }); setTabsOpen(false); }
           }}>
             <p className="text-sm text-muted">Marque as telas que devem aparecer no menu. A escolha vale só para você (em qualquer computador) e não muda o que o seu perfil pode acessar.</p>
-            <div className="space-y-3">
-              {navGroups.map(g => {
-                const subs = [...new Set(g.items.map(i => i.sub))].filter(id => allowedSubs.some(a => a.id === id));
-                if (!subs.length) return null;
-                const labelOf = (id: string) => (id === 'matches' ? 'Vinculações (3 telas)' : id === 'recursal' ? 'Turma Recursal (4 telas)' : (allowedSubs.find(a => a.id === id)?.label ?? id));
-                return (
-                  <div key={g.label || 'top'}>
-                    {g.label && <div className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-1">{g.label}</div>}
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {subs.map(id => (
-                        <label key={id} className="flex items-center gap-2 text-sm">
-                          <input type="checkbox" checked={!tabsDraft.includes(id)} onChange={e => setTabsDraft(e.target.checked ? tabsDraft.filter(x => x !== id) : [...tabsDraft, id])} /> {labelOf(id)}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="grid sm:grid-cols-2 gap-2">
+              {allItems.filter(it => !it.child && it.subs.some(sb => allowedSubs.some(a => a.id === sb))).map(it => (
+                <label key={it.key} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={!it.subs.every(sb => tabsDraft.includes(sb))} onChange={e => setTabsDraft(e.target.checked ? tabsDraft.filter(x => !it.subs.includes(x as Sub)) : [...new Set([...tabsDraft, ...it.subs])])} /> {it.label}
+                </label>
+              ))}
             </div>
             <div className="flex justify-between gap-2">
               <button type="button" className="btn-ghost" onClick={() => setTabsDraft([])}>Mostrar todas</button>
@@ -757,12 +788,15 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
               selecione os magistrados nos menus e informe se a atuação será em <strong className="text-ink">audiências</strong>, <strong className="text-ink">sentenças</strong> ou em ambas.
               Os magistrados da mesma área aparecem primeiro; quem está aguardando conferência ou foi rejeitado não é listado.
             </p>
+            {matchFilter !== 'dismissed' && (
             <div className="flex flex-wrap items-center gap-2 mb-4">
-              {([['all', `Todas (${chosenUnits.length})`], ['open', `Sem magistrado (${openCount})`], ['linked', `Vinculadas (${linkedCount})`], ['dismissed', `Pendência dispensada (${dismissedCount})`]] as const).map(([id, text]) => (
+              {([['all', `Todas (${chosenUnits.length})`], ['open', `Sem magistrado (${openCount})`], ['linked', `Vinculadas (${linkedCount})`]] as const).map(([id, text]) => (
                 <button key={id} onClick={() => setMatchFilter(id)}
                   className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${matchFilter === id ? 'bg-navy text-white border-navy' : 'bg-surface text-muted border-line hover:text-ink'}`}>{text}</button>
               ))}
             </div>
+            )}
+            {matchFilter === 'dismissed' && <p className="text-sm text-muted mb-4">Unidades escolhidas, sem magistrado, cuja pendência foi dispensada. Use “Restaurar pendência” para voltar a vê-las nos avisos.</p>}
             {chosenUnits.length === 0 && (
               <div className="card p-10 text-center text-sm text-muted">Nenhuma unidade escolhida. Escolha as unidades na aba <strong>Unidades</strong> para vinculá-las aqui.</div>
             )}
@@ -785,7 +819,8 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
       {/* ---------- Espera ---------- */}
       {sub === 'matches' && linkView === 'waiting' && (
         <div>
-          <Toolbar title={`Aprovados e aguardando vinculação (${waiting.length})`} />
+          {waitTab === 'mags' && <Toolbar title={`Magistrados aprovados aguardando vinculação (${waiting.length})`} />}
+          {waitTab === 'mags' && (
           <SmartTable id="espera" rows={waiting} rowKey={m => m.id} empty="Nenhum magistrado em espera." defaultSort={{ key: 'createdAt', dir: 'asc' }} cols={[
             { id: 'name', label: 'Magistrado(a)', sort: m => m.name, render: m => <div className="font-medium">{m.name}</div> },
             { id: 'email', label: 'E-mail', optional: true, hidden: true, sort: m => m.email, render: m => <span className="text-xs text-muted break-all">{m.email || '—'}</span> },
@@ -795,14 +830,15 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
             { id: 'hearings', label: 'Audiências', optional: true, filter: m => (m.acceptsHearings ? 'Aceita' : 'Não aceita'), sort: m => (m.acceptsHearings ? 1 : 0), tdClass: 'text-muted', render: m => (m.acceptsHearings ? `Aceita${m.hearingPeriod ? ` (${hearingPeriodLabel(m.hearingPeriod).toLowerCase()})` : ''}` : 'Não aceita') },
             { id: 'createdAt', label: 'Inscrição', optional: true, hidden: true, sort: m => m.createdAt, render: m => <DateCell iso={m.createdAt} /> },
           ]} />
+          )}
 
-          {/* Todas as unidades inscritas na janela, escolhidas ou não: dá para escolher aqui e vincular em seguida */}
-          {(() => {
+          {waitTab === 'units' && (
+          (() => {
             const all = units.filter(inScope);
             const count = (sel: string) => all.filter(u => u.selection === sel).length;
             const rows = all.filter(u => waitUnitFilter === 'all' || u.selection === waitUnitFilter);
             return (
-              <div className="mt-10">
+              <div>
                 <Toolbar title={`Unidades inscritas${allScope ? '' : ' nesta janela'} (${all.length})`} />
                 <p className="text-sm text-muted mb-3">
                   Todas as unidades inscritas, ainda que não escolhidas. Ao <strong className="text-ink">escolher</strong>, a unidade passa a <strong className="text-ink">Escolhida</strong> e aparece em
@@ -833,7 +869,8 @@ export default function Admin({ onEditionsChanged }: { onEditionsChanged: () => 
                 ]} />
               </div>
             );
-          })()}
+          })()
+          )}
         </div>
       )}
 

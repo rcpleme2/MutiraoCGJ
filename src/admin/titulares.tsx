@@ -4,6 +4,7 @@ import { Download } from 'lucide-react';
 import { api, download } from '../api';
 import { Badge, EmptyRow } from '../ui';
 import { Toolbar } from './table';
+import { InnerTabs } from './nav';
 
 interface Row {
   name: string; email: string; status: string; group: 'ativo' | 'inativo' | 'outros';
@@ -42,6 +43,7 @@ export function TitularesAdmin({ scopeQuery }: { scopeQuery: string }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => { setRows(null); api<Row[]>(`/titulares-voluntarios?${scopeQuery}`).then(setRows).catch(() => setRows([])); }, [scopeQuery]);
   const by = (g: Row['group']) => (rows ?? []).filter(r => r.group === g);
+  const [tab, setTab] = useState<Row['group']>('ativo');
   return (
     <div className="space-y-5">
       <Toolbar title={`Magistrados - situação peculiar${rows ? ` (${rows.length})` : ''}`}>
@@ -54,9 +56,11 @@ export function TitularesAdmin({ scopeQuery }: { scopeQuery: string }) {
       </p>
       {rows === null ? <div className="card p-8 text-sm text-muted">Carregando…</div> : (
         <>
-          <Section title="Ativos" hint="Inscrição com situação Atribuído" tone="ok" rows={by('ativo')} />
-          <Section title="Inativos" hint="Inscrição com situação Desistente" tone="neutral" rows={by('inativo')} />
-          {by('outros').length > 0 && <Section title="Outras situações" hint="Aprovados ou aguardando vinculação, ainda sem designação" tone="warn" rows={by('outros')} />}
+          <InnerTabs label="Situação do magistrado" active={tab} onChange={id => setTab(id as Row['group'])}
+            tabs={[{ id: 'ativo', label: `Ativos (${by('ativo').length})` }, { id: 'inativo', label: `Inativos (${by('inativo').length})` }, ...(by('outros').length ? [{ id: 'outros', label: `Outras situações (${by('outros').length})` }] : [])]} />
+          {tab === 'ativo' && <Section title="Ativos" hint="Inscrição com situação Atribuído" tone="ok" rows={by('ativo')} />}
+          {tab === 'inativo' && <Section title="Inativos" hint="Inscrição com situação Desistente" tone="neutral" rows={by('inativo')} />}
+          {tab === 'outros' && <Section title="Outras situações" hint="Aprovados ou aguardando vinculação, ainda sem designação" tone="warn" rows={by('outros')} />}
         </>
       )}
     </div>
