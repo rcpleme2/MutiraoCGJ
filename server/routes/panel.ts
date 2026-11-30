@@ -339,7 +339,7 @@ export function register(app: express.Express) {
 
     // Diagramação do modelo de relatório do TJPR: capa e contracapa institucionais, margens do modelo,
     // títulos em verde-azulado, tabelas com cabeçalho azul-marinho e células cinza separadas por filetes brancos.
-    const doc = new PDFDocument({ size: 'A4', margins: { top: 85, bottom: 85, left: 85, right: 85 }, bufferPages: true,
+    const doc = new PDFDocument({ size: 'A4', margins: { top: 50, bottom: 70, left: 40, right: 40 }, bufferPages: true,
       info: { Title: 'Relatório de Designações — Mutirão de Julgamento', Author: 'Tribunal de Justiça do Estado do Paraná' } });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=${byArea ? 'designacoes-por-area-' : 'relatorio-designacoes-'}${asOf || new Date().toISOString().slice(0, 10)}.pdf`);
@@ -352,33 +352,16 @@ export function register(app: express.Express) {
     const W = doc.page.width - L - doc.page.margins.right;
     const limit = () => doc.page.height - doc.page.margins.bottom;
     const need = (h: number) => { if (doc.y + h > limit()) doc.addPage(); };
-    const fullPage = (img: Buffer | null) => {
-      if (img) doc.image(img, 0, 0, { width: doc.page.width, height: doc.page.height });
-      else doc.rect(0, 0, doc.page.width, doc.page.height).fill(NAVY);
-    };
-    fullPage(reportArt('capa'));
-    {
-      const bx = L + 238, bw = 215, mid = 409 + 51;
-      const sub = t(`Mutirão de Julgamento${ed ? `\n${ed.title}` : ''}`);
-      doc.font('Helvetica-Bold').fontSize(24);
-      const th = doc.heightOfString(t(reportTitle), { width: bw });
-      doc.font('Helvetica').fontSize(15);
-      const sh = doc.heightOfString(sub, { width: bw });
-      const y0 = mid - (th + 8 + sh) / 2;
-      doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(24).text(t(reportTitle), bx, y0, { width: bw });
-      doc.font('Helvetica').fontSize(15).text(sub, bx, y0 + th + 8, { width: bw });
-    }
-    doc.addPage();
 
     type Col = { label: string; w: number; align?: 'left' | 'right' | 'center' };
-    const PAD = 5.6, GAP = 1; // margem interna das células e meio filete branco entre elas
+    const PAD = 7, GAP = 1; // margem interna das células e meio filete branco entre elas
     const cellBox = (x: number, y: number, w: number, h: number, fill: string) => doc.rect(x + GAP, y + GAP, w - 2 * GAP, h - 2 * GAP).fill(fill);
     // Texto da célula: a 1ª linha em negrito (Tabela texto TJPR), as complementares em regular
     const cellParts = (c: string) => { const [head, ...rest] = t(c).split('\n'); return { head, rest: rest.join('\n') }; };
     const cellHeight = (c: string, w: number) => {
       const { head, rest } = cellParts(c);
-      let h = doc.font('Helvetica-Bold').fontSize(9).heightOfString(head || ' ', { width: w - 2 * PAD, lineGap: 1.5 });
-      if (rest) h += 1 + doc.font('Helvetica').fontSize(8.2).heightOfString(rest, { width: w - 2 * PAD, lineGap: 1.5 });
+      let h = doc.font('Helvetica-Bold').fontSize(10.5).heightOfString(head || ' ', { width: w - 2 * PAD, lineGap: 2 });
+      if (rest) h += 1 + doc.font('Helvetica').fontSize(9.5).heightOfString(rest, { width: w - 2 * PAD, lineGap: 2 });
       return h;
     };
     const drawHead = (cols: Col[]) => {
@@ -416,9 +399,9 @@ export function register(app: express.Express) {
         r.forEach((c, k) => {
           cellBox(x, y, cols[k].w, h, CELL);
           const { head, rest } = cellParts(c);
-          const opts = { width: cols[k].w - 2 * PAD, align: cols[k].align ?? 'left', lineGap: 1.5 } as const;
-          doc.fillColor(INK).font('Helvetica-Bold').fontSize(9).text(head, x + PAD, y + PAD + 1, opts);
-          if (rest) doc.fillColor(GRAY).font('Helvetica').fontSize(8.2).text(rest, x + PAD, doc.y + 1, opts);
+          const opts = { width: cols[k].w - 2 * PAD, align: cols[k].align ?? 'left', lineGap: 2 } as const;
+          doc.fillColor(INK).font('Helvetica-Bold').fontSize(10.5).text(head, x + PAD, y + PAD + 1, opts);
+          if (rest) doc.fillColor(GRAY).font('Helvetica').fontSize(9.5).text(rest, x + PAD, doc.y + 1, opts);
           x += cols[k].w;
         });
         doc.y = y + h;
@@ -443,7 +426,7 @@ export function register(app: express.Express) {
     doc.y += 4;
     doc.fillColor(GRAY).font('Helvetica-Bold').fontSize(12).text(t(`Mutirão de Julgamento${ed ? ` — ${ed.title}` : ''}`), L, doc.y, { width: W });
     doc.y += 12;
-    paragraph(`Corregedoria-Geral da Justiça do Tribunal de Justiça do Estado do Paraná. Emitido em ${stamp} (horário de Brasília).`);
+    paragraph(asOf && asOf > todayYmd() ? `Relatório de designações que passam a valer em ${dmy(asOf)}.` : `Relatório de designações vigentes em ${dmy(asOf || todayYmd())}.`);
 
     // Resumo em números, no padrão das tabelas do modelo
     if (!byArea) {
@@ -461,7 +444,7 @@ export function register(app: express.Express) {
       });
       doc.y = sy + 86 + 12;
     }
-    const desigCols: Col[] = [{ label: 'Nº', w: 30, align: 'center' }, { label: 'Magistrado(a)', w: 135 }, { label: 'Unidade designada', w: W - 225 }, { label: 'Atuação', w: 60 }];
+    const desigCols: Col[] = [{ label: 'Nº', w: 34, align: 'center' }, { label: 'Magistrado(a)', w: 170 }, { label: 'Unidade designada', w: W - 290 }, { label: 'Atuação', w: 86 }];
     if (byArea) {
       section('Designações vigentes', 'Classificadas por área de atuação e, dentro de cada área, em ordem alfabética.');
       if (rows.length === 0) empty('Nenhuma designação vigente.');
@@ -504,17 +487,15 @@ export function register(app: express.Express) {
         }));
     }
     const range = doc.bufferedPageRange();
-    for (let i = 1; i < range.count; i++) {
+    for (let i = 0; i < range.count; i++) {
       doc.switchToPage(range.start + i);
       const m = doc.page.margins; doc.page.margins = { top: 0, bottom: 0, left: m.left, right: m.right }; // permite escrever nas margens
-      const fy = doc.page.height - 50;
+      const fy = doc.page.height - 45;
       doc.fillColor(FOOT).font('Helvetica-Bold').fontSize(9)
         .text(t(`${reportTitle}  |  Mutirão de Julgamento — CGJ/TJPR`), L, fy, { width: W - 40, lineBreak: false })
         .text(String(i + 1), L + W - 40, fy, { width: 40, align: 'right', lineBreak: false });
       doc.page.margins = m;
     }
-    doc.addPage();
-    fullPage(reportArt('contracapa'));
     doc.end();
   });
 }
