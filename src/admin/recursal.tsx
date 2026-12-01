@@ -144,10 +144,21 @@ function Distribution({ data, act, confirm, readOnly }: { data: RecursalOverview
       {preview && (
         <Modal title="Prévia da distribuição automática" wide onClose={() => setPreview(null)}>
           <div className="space-y-4 text-sm">
-            <p><strong>{preview.pairs.length}</strong> processo(s) serão designados; <strong className={preview.unassignable.length ? 'text-danger' : ''}>{preview.unassignable.length}</strong> sem relator possível. A regra de ouro (Turma diversa) é conferida de novo ao aplicar.</p>
+            <p><strong>{preview.pairs.length}</strong> processo(s) serão sorteados; <strong className={preview.unassignable.length ? 'text-danger' : ''}>{preview.unassignable.length}</strong> ficarão de fora. Os processos mais antigos (pelo ano do número) são sorteados primeiro e cada relator recebe, de preferência, processos de uma só Turma. A regra de ouro (Turma diversa) é conferida de novo ao aplicar.</p>
             <LoadChart loads={preview.loads} />
-            {preview.unassignable.length > 0 && <div className="rounded bg-danger-soft p-3"><div className="font-medium text-danger mb-1">Sem relator possível</div>{preview.unassignable.slice(0, 50).map((u: any) => <div key={u.processId} className="text-xs"><span className="font-mono">{u.formatted}</span> <TurmaChip turma={u.turma} /> — {u.reason}</div>)}</div>}
-            <div className="max-h-64 overflow-y-auto border border-line rounded"><table className="w-full"><tbody>{preview.pairs.slice(0, 500).map((p: any) => <tr key={p.processId}><td className="td font-mono text-xs">{p.formatted}</td><td className="td"><TurmaChip turma={p.turma} /></td><td className="td">{p.volunteerName}</td></tr>)}</tbody></table></div>
+            {preview.unassignable.length > 0 && (
+              <div className="rounded bg-danger-soft p-3">
+                <div className="font-medium text-danger mb-1">Ficaram de fora ({preview.unassignable.length})</div>
+                <div className="max-h-48 overflow-y-auto space-y-0.5">
+                  {preview.unassignable.slice(0, 300).map((u: any) => <div key={u.processId} className="text-xs"><span className="font-mono">{u.formatted}</span> <TurmaChip turma={u.turma} /> — {u.reason}</div>)}
+                  {preview.unassignable.length > 300 && <div className="text-xs text-muted">… e mais {preview.unassignable.length - 300}. A lista completa sai no relatório.</div>}
+                </div>
+              </div>
+            )}
+            <div>
+              <div className="font-medium mb-1">Sorteados ({preview.pairs.length})</div>
+              <div className="max-h-64 overflow-y-auto border border-line rounded"><table className="w-full"><tbody>{preview.pairs.slice(0, 500).map((p: any) => <tr key={p.processId}><td className="td font-mono text-xs">{p.formatted}</td><td className="td"><TurmaChip turma={p.turma} /></td><td className="td">{p.volunteerName}</td></tr>)}</tbody></table></div>
+            </div>
             <div className="flex justify-end gap-2"><button className="btn-ghost" onClick={() => setPreview(null)}>Cancelar</button><button className="btn-primary" disabled={!preview.pairs.length} onClick={apply}>Aplicar distribuição</button></div>
           </div>
         </Modal>

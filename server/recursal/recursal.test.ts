@@ -463,3 +463,19 @@ test('Dispensar a pendência de unidade sem magistrado: sai dos avisos e pode se
     assert.equal(S.units[0].pendingDismissed, undefined); assert.equal(await dash(), 1);
   } finally { server.close(); }
 });
+
+test('Sorteio: mais antigos primeiro quando o limite não comporta todos; relator de preferência com uma só Turma', () => {
+  S.recursalVolunteers = [
+    { id: 'a', name: 'A', email: 'a@x', turmas: [1], capacity: 3, status: 'Aprovado', createdAt: '' },
+    { id: 'b', name: 'B', email: 'b@x', turmas: [2], capacity: 3, status: 'Aprovado', createdAt: '' },
+  ];
+  const mkp = (id: string, year: string, turma: number) => ({ id, cnj: `000000100${year}8160001`, turma, batchId: 'b', submitterName: '', submitterEmail: '', createdAt: '', status: 'Pendente' as const });
+  // 8 processos (4 da 3ª, 4 da 4ª) de 2023 a 2026; só cabem 6
+  S.recursalProcesses = [mkp('n1', '2026', 3), mkp('n2', '2026', 4), mkp('o1', '2023', 3), mkp('o2', '2023', 4), mkp('m1', '2024', 3), mkp('m2', '2024', 4), mkp('p1', '2025', 3), mkp('p2', '2025', 4)];
+  const r = suggestDistribution();
+  assert.equal(r.pairs.length, 6);
+  assert.deepEqual(r.unassignable.map((u) => u.processId).sort(), ['n1', 'n2']); // os de 2026 ficam de fora
+  assert.ok(r.unassignable.every((u) => u.kind === 'limite'));
+  // cada relator recebe de uma única Turma
+  for (const v of ['a', 'b']) assert.equal(new Set(r.pairs.filter((x) => x.volunteerId === v).map((x) => S.recursalProcesses.find((p) => p.id === x.processId)!.turma)).size, 1);
+});
