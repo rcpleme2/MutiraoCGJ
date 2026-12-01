@@ -184,7 +184,9 @@ export function PanelAdmin({ run, confirm, onChanged }: {
   const selected = areaFilter.filter(k => areaMap.has(k));
   const dupCount = data.rows.filter(r => r.duplicates).length;
   const futureCount = data.rows.filter(r => !r.readOnly && r.since && r.since > todayYmd()).length;
-  const vigentesCount = data.rows.length - futureCount;
+  // Cada magistrado conta uma só vez, mesmo com alteração de vinculação (unidade anterior e nova) ou mais de uma designação;
+  // quem só tem vinculação com início futuro ainda não está ativo.
+  const vigentesCount = new Set(data.rows.filter(r => r.readOnly || !(r.since && r.since > todayYmd())).map(r => fold(r.name))).size;
   const rows = data.rows.filter(r => (!onlyDup || r.duplicates) && (selected.length === 0 || selected.includes(fold(r.area.trim()))) && (!term || fold(`${r.name} ${r.area} ${r.unit} ${r.comarca ?? ''} ${r.postit ?? ''}`).includes(term)));
 
   return (
@@ -201,7 +203,7 @@ export function PanelAdmin({ run, confirm, onChanged }: {
       </p>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Seções de vinculações vigentes">
-        {([['vigentes', `Vigentes (${vigentesCount})`], ['alteracoes', `Alterações de vinculação (${data.transfers.length})`], ['desistentes', `Desistentes (${data.withdrawals.length})`], ['historico', 'Histórico de atuação'], ['importar', 'Importar planilha']] as const).map(([id, text]) => (
+        {([['vigentes', `Ativos (${vigentesCount})`], ['alteracoes', `Alterações de vinculação (${data.transfers.length})`], ['desistentes', `Desistentes (${data.withdrawals.length})`], ['historico', 'Histórico de atuação'], ['importar', 'Importar planilha']] as const).map(([id, text]) => (
           <button key={id} type="button" role="tab" aria-selected={pview === id} onClick={() => setPview(id)}
             className={`px-3.5 py-2 rounded-md text-sm border transition-colors ${pview === id ? 'bg-navy text-white border-navy' : 'bg-surface text-muted border-line hover:text-ink'}`}>{text}</button>
         ))}
@@ -210,7 +212,7 @@ export function PanelAdmin({ run, confirm, onChanged }: {
       {pview === 'vigentes' && (
       <div className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-line">
-          <h4 className="font-semibold text-navy">Vinculações vigentes <span className="text-muted font-normal">({vigentesCount}{futureCount > 0 ? ` · ${futureCount} com início futuro` : ''})</span></h4>
+          <h4 className="font-semibold text-navy">Magistrados com situação ativa no mutirão <span className="text-muted font-normal">({vigentesCount}{futureCount > 0 ? ` · ${futureCount} vinculação(ões) com início futuro` : ''})</span></h4>
           <div className="flex flex-wrap items-center gap-2">
             {dupCount > 0 && (
               <button type="button" aria-pressed={onlyDup} onClick={() => setOnlyDup(!onlyDup)}

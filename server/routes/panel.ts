@@ -430,7 +430,7 @@ export function register(app: express.Express) {
 
     // Resumo em números, no padrão das tabelas do modelo
     if (!byArea) {
-      const stats = [['Designações vigentes', rows.length], ['Áreas de atuação', areas.length], ['Alterações de vinculação', moves.length], ['Desistentes', drops.length], ['Excluídos', excluded.length]] as const;
+      const stats = [['Magistrados ativos', new Set(rows.map((r) => personKey(r.name))).size], ['Áreas de atuação', areas.length], ['Alterações de vinculação', moves.length], ['Desistentes', drops.length], ['Excluídos', excluded.length]] as const;
       doc.y += 8;
       need(90);
       const cw = W / stats.length, sy = doc.y;
