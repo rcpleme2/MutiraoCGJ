@@ -11,7 +11,7 @@ import { actingPeriods, createInitialLink, fromUnitOf, linkedCount, refreshUnitS
 import { saveState } from '../persistence.ts';
 import { log, newId, S } from '../state.ts';
 import { MATCH_WORK_TYPES, type Withdrawal } from '../types.ts';
-import { cleanCell, dmyOf, norm, parseSheetText, personKey, validYmd, ymdMonthEnd } from '../util.ts';
+import { canonArea, cleanCell, dmyOf, norm, parseSheetText, personKey, validYmd, ymdMonthEnd } from '../util.ts';
 
 // Arte da capa e da contracapa do modelo de relatório do TJPR (assets/relatorio); sem o arquivo, usa fundo azul-marinho.
 export const reportArtCache = new Map<string, Buffer | null>();
@@ -166,7 +166,7 @@ export function register(app: express.Express) {
       mt.unitId = nextUnit.id; t.toUnit = fullUnitName(nextUnit);
       refreshUnitStatus(oldDest); refreshUnitStatus(nextUnit.id);
     }
-    if (wantsArea && mt) { const a = b.assignedArea.trim().slice(0, 150); changes.push(`área de "${t.toArea ?? t.area}" para "${a}"`); t.toArea = a; mt.assignedArea = a; }
+    if (wantsArea && mt) { const a = canonArea(b.assignedArea.trim().slice(0, 150)); changes.push(`área de "${t.toArea ?? t.area}" para "${a}"`); t.toArea = a; mt.assignedArea = a; }
     if (wantsWork && mt) { changes.push(`tipo de atuação de "${t.toWorkType}" para "${b.workType}"`); t.toWorkType = b.workType; mt.workType = b.workType; }
     if (changes.length) log(t.editionId, 'Administração', 'Vinculação', `Alteração de vinculação de ${t.name} editada: ${changes.join('; ')}.`);
     res.json({ success: true, transfer: t });
@@ -333,7 +333,7 @@ export function register(app: express.Express) {
     const dayBefore = (ymd: string) => { const d = new Date(`${ymd}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
     const day = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: tz });
     const acting = (w?: string) => (w === 'Audiência' ? 'Audiências' : w === 'Sentença' ? 'Sentença' : w === 'Audiência e Sentença' ? 'Audiência e sentença' : '—');
-    const unitCell = (r: { unit: string; comarca?: string; separator?: string; startDate?: string; note?: string; leavingUntil?: string; changeTo?: { unit: string } }) => unitLabel(r) + (r.startDate ? `\na partir de ${dmy(r.startDate)}` : '') + (r.leavingUntil && r.changeTo ? `\nvigente até ${dmy(r.leavingUntil)}; alterada para ${r.changeTo.unit}` : '');
+    const unitCell = (r: { unit: string; comarca?: string; separator?: string; startDate?: string; note?: string; leavingUntil?: string; changeTo?: { unit: string } }) => unitLabel(r) + (r.startDate && !byArea ? `\na partir de ${dmy(r.startDate)}` : '') + (r.leavingUntil && r.changeTo ? `\nvigente até ${dmy(r.leavingUntil)}; alterada para ${r.changeTo.unit}` : '');
     // A fonte padrão do PDF cobre o alfabeto latino; troca o que estiver fora dele para não gerar lixo.
     const t = (x: string) => x.replace(/[^\n -~ -ÿ–—‘’“”…•]/g, '?');
 

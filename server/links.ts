@@ -4,7 +4,7 @@ import { catalogById, canonicalComarca, fullUnitName, CATALOG_SEPARATOR } from '
 import { editionById, ensureInitialEdition, INITIAL_EDITION_TITLE } from './editions.ts';
 import { log, newId, S } from './state.ts';
 import { type ActingPeriod, type Magistrate, type Match, MATCH_WORK_TYPES, type PanelRow, type Person, type Transfer, type Unit, type WorkType } from './types.ts';
-import { BRT, canonicalPersonName, cleanCell, cleanText, isYmd, norm, normName, personKey, ymdBrt, ymdDayBefore, ymdMonthEnd } from './util.ts';
+import { BRT, canonicalPersonName, cleanCell, cleanText, isYmd, norm, normName, canonArea, personKey, ymdBrt, ymdDayBefore, ymdMonthEnd } from './util.ts';
 
 /** Modalidade padrão da vinculação, conforme o auxílio pedido pela unidade e a disposição do magistrado */
 export const defaultWorkType = (unit: Unit, mag: Magistrate): WorkType => {
@@ -53,7 +53,7 @@ export function ensureInitialUnit(unitName: string, area: string): Unit {
   if (!unit) {
     unit = {
       id: newId('unit'), editionId: ed.id, unitName: cat ? cat.unitName : unitName.toLocaleUpperCase('pt-BR'), judgeName: '', email: '',
-      comarca: cat ? cat.comarca : '', separator: cat ? cat.separator : CATALOG_SEPARATOR, catalogId: cat?.id, areas: area ? [area] : [],
+      comarca: cat ? cat.comarca : '', separator: cat ? cat.separator : CATALOG_SEPARATOR, catalogId: cat?.id, areas: area ? [canonArea(area)] : [],
       supportNeeded: 'Audiência e Sentença', description: '', createdAt: new Date().toISOString(), status: 'Pendente', selection: 'Escolhida', slots: 1,
     };
     S.units.push(unit);
@@ -66,7 +66,7 @@ export function createInitialLink(r: { name: string; area: string; unit: string 
   const now = new Date().toISOString();
   const unit = ensureInitialUnit(r.unit, r.area);
   const mag: Magistrate = {
-    id: newId('mag'), editionId: ed.id, name: canonicalPersonName(r.name), email: '', currentLocation: '', firstPreference: r.area, secondPreference: '',
+    id: newId('mag'), editionId: ed.id, name: canonicalPersonName(r.name), email: '', currentLocation: '', firstPreference: canonArea(r.area), secondPreference: '',
     acceptsHearings: false, createdAt: now, status: 'Atribuído',
   };
   S.magistrates.push(mag);
@@ -74,7 +74,7 @@ export function createInitialLink(r: { name: string; area: string; unit: string 
   // Texto da planilha com informações além da unidade oficial (ex.: "(acervo cível), Vara Estadual...") fica como observação
   const official = new Set(nameTokens(fullUnitName(unit)));
   const extra = unit.catalogId && nameTokens(r.unit).some((w) => !official.has(w));
-  S.matches.push({ id: newId('match'), editionId: ed.id, magistrateId: mag.id, unitId: unit.id, assignedArea: r.area, workType: 'Sentença', status: 'Vinculado', createdAt: now, ...(extra ? { note: r.unit } : {}) });
+  S.matches.push({ id: newId('match'), editionId: ed.id, magistrateId: mag.id, unitId: unit.id, assignedArea: canonArea(r.area), workType: 'Sentença', status: 'Vinculado', createdAt: now, ...(extra ? { note: r.unit } : {}) });
   refreshUnitStatus(unit.id);
 }
 /** Linhas coladas de versões anteriores viram vinculações reais na edição inicial (uma única vez). */
@@ -285,7 +285,7 @@ export function updateMatch(match: Match, body: any, kind?: 'sucessao'): { statu
   const effectiveDate = typeof body?.effectiveDate === 'string' ? body.effectiveDate.trim() : '';
   const transferSei = typeof body?.sei === 'string' ? cleanCell(body.sei) : '';
   if (transferSei && (transferSei.length < 3 || transferSei.length > 100)) return fail(400, 'Número do processo SEI inválido.');
-  const newArea = typeof assignedArea === 'string' ? cleanCell(assignedArea) : '';
+  const newArea = typeof assignedArea === 'string' ? canonArea(cleanCell(assignedArea)) : '';
   if (newArea.length > 150) return fail(400, 'Área de atuação longa demais.');
   const changingArea = !!newArea && newArea !== match.assignedArea;
   const changingWorkType = !!workType && workType !== match.workType;

@@ -42,6 +42,13 @@ export function canonicalPersonName(t: string): string {
 }
 export const personKey = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z\s]/g, ' ')
   .split(/\s+/).filter((w) => w && !PERSON_TITLES.has(w)).join(' ');
+/** "Juizados", "Juizado" e "Juizado Cível, Crime e Fazenda Pública" são uma só área de atuação / preferência */
+export const JUIZADO_AREA = 'Juizado Cível, Crime e Fazenda Pública';
+export const canonArea = <T extends string | undefined>(a: T): T => {
+  if (typeof a !== 'string') return a;
+  const k = a.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return (/^juizados?(\s|,|$)/.test(k) ? JUIZADO_AREA : a) as T;
+};
 export const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export const cleanCell = (t: string) => t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 /** Lê texto copiado do Excel (colunas separadas por tabulação; também aceita ';'). Aspas de células são respeitadas. */

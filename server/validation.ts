@@ -4,7 +4,7 @@ import express from 'express';
 import { defaultWorkType } from './links.ts';
 import { S } from './state.ts';
 import { asHearingPeriod, type LogEntry, type Magistrate, type MagistrateStatus, type Parsed, type Unit, WORK_TYPES, type WorkType } from './types.ts';
-import { asText, canonicalPersonName, cleanText } from './util.ts';
+import { asText, canonicalPersonName, cleanText, canonArea } from './util.ts';
 
 export const MAX_SLOTS = 20;
 // Todo dado vindo de formulários é conferido (tipo, tamanho e valores permitidos) antes de ser gravado.
@@ -72,9 +72,9 @@ export function parseMagistrate(b: any, base?: Magistrate, strict = false, lenie
     if (!EMAIL_RE.test(email)) return { error: 'Informe um e-mail válido.' };
     if (!lenient && (!base || email.toLowerCase() !== base.email.toLowerCase()) && !emailDomainOk(email)) return { error: EMAIL_DOMAIN_MESSAGE };
   }
-  const first = lenient ? cleanText(pick('firstPreference') ?? '', 150) : pick('firstPreference');
+  const first = canonArea(lenient ? cleanText(pick('firstPreference') ?? '', 150) : pick('firstPreference'));
   if (typeof first !== 'string' || (!lenient && !PREFERENCE_AREAS.includes(first))) return { error: 'Escolha uma área válida na 1ª escolha.' };
-  const second = pick('secondPreference') ?? '';
+  const second = canonArea(pick('secondPreference') ?? '');
   if (typeof second !== 'string' || (!lenient && second !== '' && !PREFERENCE_AREAS.includes(second))) return { error: 'Escolha uma área válida na 2ª escolha.' };
   if (second && second === first) return { error: 'A 2ª escolha não pode ser igual à 1ª escolha.' };
   const hearings = pick('acceptsHearings');
@@ -104,7 +104,7 @@ export function parseUnit(b: any, base?: Unit, lenient = false, strict = false):
     if (!EMAIL_RE.test(email)) return { error: 'Informe um e-mail válido.' };
     if (!lenient && (!base || email.toLowerCase() !== base.email.toLowerCase()) && !emailDomainOk(email)) return { error: EMAIL_DOMAIN_MESSAGE };
   }
-  const areas = pick('areas');
+  const areas = Array.isArray(pick('areas')) ? (pick('areas') as any[]).map((a) => canonArea(a)) : pick('areas');
   if (!Array.isArray(areas) || areas.length < 1 || areas.length > PREFERENCE_AREAS.length + 10
     || !areas.every((a) => typeof a === 'string' && (lenient ? a.trim() !== '' && a.length <= 150 : PREFERENCE_AREAS.includes(a)))
     || (!lenient && areas.length > PREFERENCE_AREAS.length)) {
@@ -126,15 +126,20 @@ export function parseUnit(b: any, base?: Unit, lenient = false, strict = false):
 export function sanitizeStoredRecords() {
   S.magistrates.forEach((m) => {
     m.name = asText(m.name); m.email = asText(m.email); m.currentLocation = asText(m.currentLocation);
-    m.firstPreference = asText(m.firstPreference); m.secondPreference = asText(m.secondPreference);
+    m.firstPreference = canonArea(asText(m.firstPreference)); m.secondPreference = canonArea(asText(m.secondPreference));
     m.acceptsHearings = m.acceptsHearings === true;
   });
   S.units.forEach((u) => {
     u.unitName = asText(u.unitName); u.judgeName = asText(u.judgeName); u.email = asText(u.email);
     u.comarca = asText(u.comarca); u.separator = asText(u.separator).trim() || 'de'; u.description = asText(u.description);
-    u.areas = Array.isArray(u.areas) ? u.areas.map(asText) : u.areas ? [asText(u.areas)] : [];
+    u.areas = [...new Set((Array.isArray(u.areas) ? u.areas.map(asText) : u.areas ? [asText(u.areas)] : []).map((a) => canonArea(a)))];
     if ((u.hearingPeriod as string) === 'Expediente') u.hearingPeriod = 'Tarde'; // "período do expediente" foi unificado com a tarde
   });
+  // Áreas de atuação registradas (vinculações, alterações, desistências, exclusões): "Juizados" = "Juizado Cível, Crime e Fazenda Pública"
+  S.matches.forEach((m) => { m.assignedArea = canonArea(m.assignedArea); });
+  S.transfers.forEach((t) => { t.area = canonArea(t.area); if (t.toArea) t.toArea = canonArea(t.toArea); });
+  S.withdrawals.forEach((w) => { w.area = canonArea(w.area); w.designations?.forEach((d) => { d.area = canonArea(d.area); }); });
+  S.magistrates.forEach((m) => m.excludedFrom?.forEach((h) => { h.area = canonArea(h.area); }));
 }
 /** Dados gravados antes de existirem a triagem de unidades e a modalidade recebem valores coerentes */
 export function normalizeLegacy() {

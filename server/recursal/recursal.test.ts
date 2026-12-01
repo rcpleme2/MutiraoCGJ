@@ -479,3 +479,15 @@ test('Sorteio: mais antigos primeiro quando o limite não comporta todos; relato
   // cada relator recebe de uma única Turma
   for (const v of ['a', 'b']) assert.equal(new Set(r.pairs.filter((x) => x.volunteerId === v).map((x) => S.recursalProcesses.find((p) => p.id === x.processId)!.turma)).size, 1);
 });
+
+test('Juizados e Juizado Cível, Crime e Fazenda Pública são a mesma área', async () => {
+  const { canonArea, JUIZADO_AREA } = await import('../util.ts');
+  const { sanitizeStoredRecords } = await import('../validation.ts');
+  for (const a of ['Juizados', 'juizado', 'Juizado Cível, Crime e Fazenda Pública', 'JUIZADOS ESPECIAIS']) assert.equal(canonArea(a), JUIZADO_AREA);
+  assert.equal(canonArea('Crime'), 'Crime');
+  S.magistrates = [{ id: 'm', name: 'X', email: 'x@x', firstPreference: 'Juizados', secondPreference: 'Crime', status: 'Atribuído' } as any];
+  S.units = [{ id: 'u', unitName: 'V', areas: ['Juizados', JUIZADO_AREA], comarca: 'C', separator: 'de' } as any];
+  S.matches = [{ id: 't', assignedArea: 'Juizados' } as any]; S.transfers = []; S.withdrawals = [];
+  sanitizeStoredRecords();
+  assert.equal(S.magistrates[0].firstPreference, JUIZADO_AREA); assert.deepEqual(S.units[0].areas, [JUIZADO_AREA]); assert.equal(S.matches[0].assignedArea, JUIZADO_AREA);
+});
